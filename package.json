@@ -1,9 +1,0 @@
-{
-  "dependencies": {
-    "@hugeicons/core-free-icons": "^4.3.5",
-    "@hugeicons/react": "^1.1.10",
-    "framer": "^3.0.4",
-    "lucide-react": "^1.59.0",
-    "motion": "^14.3.0"
-  }
-}
