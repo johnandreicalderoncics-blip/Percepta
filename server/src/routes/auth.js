@@ -9,6 +9,7 @@ import {
   validateEmail,
   validateName,
   validatePassword,
+  statusErrorMessage,
 } from '../http.js';
 import { hashPassword, verifyPassword } from '../auth/passwords.js';
 import { generateOtp, hashToken, safeEqual } from '../auth/tokens.js';
@@ -62,7 +63,7 @@ router.post(
     const password_hash = await hashPassword(password);
     const { data: user, error } = await getDb()
       .from('user_account')
-      .insert({ name, email, password_hash, role: DEFAULT_ROLE, status: 'active', consent_at: new Date().toISOString() })
+      .insert({ name, email, password_hash, role: DEFAULT_ROLE, status: 'pending', consent_at: new Date().toISOString() })
       .select(PUBLIC_USER_COLUMNS)
       .single();
     if (error) throw new ApiError(500, `Failed to create account: ${error.message}`);
@@ -117,6 +118,9 @@ router.post(
     }
 
     await getDb().from('auth_token').update({ used_at: new Date().toISOString() }).eq('token_id', otp.token_id);
+    if (account.status !== 'active') {
+      throw new ApiError(403, statusErrorMessage(account.status));
+    }
     await issueSession(res, account.user_id);
     res.json({ user: account });
   })
@@ -140,7 +144,7 @@ router.post(
     const passwordOk = account ? await verifyPassword(password, account.password_hash) : false;
     if (!passwordOk) throw new ApiError(401, 'Incorrect email or password.');
     if (account.status !== 'active') {
-      throw new ApiError(403, `Account is ${account.status}. Contact an administrator.`);
+      throw new ApiError(403, statusErrorMessage(account.status));
     }
 
     await issueSession(res, account.user_id);

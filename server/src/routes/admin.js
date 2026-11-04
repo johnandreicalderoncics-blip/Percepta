@@ -4,6 +4,7 @@ import {
   ApiError,
   DEFAULT_STATUS,
   DEFAULT_ROLE,
+  validateStatus,
   USER_ROLES,
   asyncHandler,
   isUuid,
@@ -86,9 +87,10 @@ router.patch(
       updates.role = req.body.role;
     }
     if (req.body?.status !== undefined) {
-      const status = String(req.body.status).trim();
-      if (!status) throw new ApiError(400, 'Invalid status.');
-      updates.status = status;
+      if (userId === req.user.user_id) {
+        throw new ApiError(400, 'Cannot modify your own account status.');
+      }
+      updates.status = validateStatus(req.body.status);
     }
     if (Object.keys(updates).length === 0) {
       throw new ApiError(400, 'Provide at least one of: name, role, status.');
@@ -117,6 +119,9 @@ router.delete(
   requireAdmin,
   asyncHandler(async (req, res) => {
     const userId = requireUuidParam(req.params.userId, 'user');
+    if (userId === req.user.user_id) {
+      throw new ApiError(400, 'Cannot delete your own account.');
+    }
     const db = getDb();
 
     const { error: tokenError } = await db.from('auth_token').delete().eq('user_id', userId);

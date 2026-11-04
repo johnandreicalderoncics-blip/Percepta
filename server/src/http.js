@@ -5,6 +5,7 @@
 export const USER_ROLES = ['admin', 'user'];
 export const DEFAULT_ROLE = 'user';
 export const DEFAULT_STATUS = 'active';
+export const VALID_STATUSES = ['pending', 'active', 'disabled', 'rejected'];
 
 export class ApiError extends Error {
   constructor(status, message, details = undefined) {
@@ -64,6 +65,19 @@ export const validatePassword = (value) => {
   }
   return password;
 };
+
+export const validateStatus = (value) => {
+  const status = String(value ?? '').trim().toLowerCase();
+  if (!VALID_STATUSES.includes(status)) {
+    throw new ApiError(400, 'Invalid status.');
+  }
+  return status;
+};
+
+export const statusErrorMessage = (status) =>
+  status === 'pending'
+    ? 'Your account is pending administrator approval'
+    : `Account is ${status}. Contact an administrator.`;
 
 export const validateFilename = (value) => {
   const filename = String(value ?? '').trim();

@@ -1,6 +1,6 @@
 import { getDb } from '../db.js';
 import { getConfig } from '../env.js';
-import { ApiError } from '../http.js';
+import { ApiError, statusErrorMessage } from '../http.js';
 
 export const SESSION_COOKIE = 'percepta_session';
 
@@ -79,7 +79,7 @@ export const resolveSession = async (req) => {
     throw new ApiError(401, 'Session invalid or expired. Please sign in again.');
   }
   if (user.status !== 'active') {
-    throw new ApiError(403, `Account is ${user.status}. Contact an administrator.`);
+    throw new ApiError(403, statusErrorMessage(user.status));
   }
   return user;
 };
