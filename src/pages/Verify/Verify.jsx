@@ -46,13 +46,12 @@ const Verify = () => {
     setLoading(true);
 
     try {
-      const { error: authError } = await verifyOtp(email, otpCode);
+      const { data, error: authError } = await verifyOtp(email, otpCode);
 
       if (authError) {
         setError(authError);
       } else {
-        // Successfully verified, navigate to dashboard
-        navigate('/dashboard');
+        navigate(data?.user?.role === 'admin' ? '/admin/overview' : '/dashboard');
       }
     } catch (err) {
       setError('An unexpected error occurred. Please try again.');

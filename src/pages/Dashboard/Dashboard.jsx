@@ -72,7 +72,7 @@ const Dashboard = () => {
   ).length;
 
   return (
-    <>
+    <div className="dashboard-page">
       <header className="page-header">
         <div>
           <h1 className="page-title">{getGreeting()}, {userName}</h1>
@@ -175,7 +175,7 @@ const Dashboard = () => {
             <Link to="/history" className="btn-view-all">View all analyses</Link>
           </section>
         </div>
-    </>
+    </div>
   );
 };
 

@@ -53,6 +53,7 @@
 
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; min-height: 100%; }
+html, body, #root { max-width: 100%; overflow-x: hidden; }
 
 body {
   font-family: var(--font-sans);
@@ -77,9 +78,29 @@ button { font-family: inherit; cursor: pointer; }
 }
 
 /* Scrollbar */
-::-webkit-scrollbar { width: 10px; height: 10px; }
-::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: #2c3a9e; border: 2px solid var(--navy-deep); border-radius: 999px; }
+html,
+body,
+#root,
+.app-shell,
+.app-main,
+.admin-shell,
+.admin-nav,
+.admin-main {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+#root::-webkit-scrollbar,
+.app-shell::-webkit-scrollbar,
+.app-main::-webkit-scrollbar,
+.admin-shell::-webkit-scrollbar,
+.admin-nav::-webkit-scrollbar,
+.admin-main::-webkit-scrollbar {
+  display: none;
+}
+
 .scrollbar-none::-webkit-scrollbar { display: none; }
 .scrollbar-none { -ms-overflow-style: none; scrollbar-width: none; }
 

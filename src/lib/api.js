@@ -81,6 +81,21 @@ export const fetchLatestTrends = async () => {
   return groups;
 };
 
+// Latest collection run + per-group record counts for the Admin Overview
+// trend status. Raw read of GET /trends; separate from fetchLatestTrends so
+// the Trends page's return shape is untouched.
+export const fetchTrendRunStatus = async () => {
+  const data = await request('/trends');
+  return {
+    run: data.run,
+    counts: {
+      audio: data.audio.length,
+      hashtag: data.hashtag.length,
+      keyword: data.keyword.length,
+    },
+  };
+};
+
 // --- Videos (read / create / delete) ---------------------------------------
 
 export const fetchUserVideos = async () => {

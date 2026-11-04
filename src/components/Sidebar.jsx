@@ -1,4 +1,5 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import './Sidebar.css';
 
@@ -14,6 +15,9 @@ const Sidebar = () => {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const { user, isAdmin, signOut } = useAuth();
+  const [returnedFromAdmin, setReturnedFromAdmin] = useState(
+    () => sessionStorage.getItem('percepta:admin-returned-to-dashboard') === 'true'
+  );
 
   const userName = user?.name || user?.email?.split('@')[0] || 'User';
 
@@ -22,6 +26,11 @@ const Sidebar = () => {
     if (!error) {
       navigate('/');
     }
+  };
+
+  const handleAdminReturn = () => {
+    sessionStorage.removeItem('percepta:admin-returned-to-dashboard');
+    setReturnedFromAdmin(false);
   };
 
   return (
@@ -36,9 +45,13 @@ const Sidebar = () => {
             {label}
           </Link>
         ))}
-        {isAdmin() && (
-          <Link to="/admin-overview" className={`nav-item${pathname === '/admin-overview' ? ' active' : ''}`} aria-current={pathname === '/admin-overview' ? 'page' : undefined}>
-            Admin Overview
+        {isAdmin() && returnedFromAdmin && (
+          <Link
+            to="/admin/overview"
+            className="nav-item nav-item-admin-return"
+            onClick={handleAdminReturn}
+          >
+            Return to Admin Dashboard
           </Link>
         )}
       </nav>

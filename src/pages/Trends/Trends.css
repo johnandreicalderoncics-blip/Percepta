@@ -110,8 +110,11 @@
 }
 
 @media (max-width: 640px) {
+  .trends-container { gap: 1rem; }
   .trends-section .section-title { font-size: 1.25rem; }
   .section-description { font-size: 0.875rem; }
   .trend-item { padding: 0.75rem 1rem; }
   .trend-rank { width: 25px; }
+  .trend-content { align-items: flex-start; flex-direction: column; gap: 0.25rem; }
+  .trend-meta { font-size: 0.72rem; }
 }

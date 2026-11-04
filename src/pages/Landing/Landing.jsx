@@ -20,12 +20,12 @@ const Landing = () => {
     setLoading(true);
 
     try {
-      const { error } = await signIn(formData.email, formData.password);
+      const { data, error } = await signIn(formData.email, formData.password);
 
       if (error) {
         setError(error);
       } else {
-        navigate('/dashboard');
+        navigate(data?.user?.role === 'admin' ? '/admin/overview' : '/dashboard');
       }
     } catch (err) {
       setError('An unexpected error occurred. Please try again.');
@@ -50,7 +50,7 @@ const Landing = () => {
           </div>
 
           <div className="auth-card">
-            <h2 className="auth-title">Welcome back</h2>
+            <h2 className="auth-title">Welcome!</h2>
             <p className="auth-subtitle">Access your analytics dashboard</p>
 
             {error && (

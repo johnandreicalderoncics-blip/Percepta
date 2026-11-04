@@ -8,7 +8,7 @@
   align-items: flex-start;
   flex-wrap: wrap;
   gap: 1rem;
-  margin-bottom: 2rem;
+  margin-bottom: 1.25rem;
 }
 
 .page-title {
@@ -19,6 +19,7 @@
   color: var(--ink);
 }
 
+.page-title { margin-bottom: 0.25rem; }
 .page-subtitle { color: var(--ink-soft); font-size: 1.05rem; margin: 0; }
 
 /* Section headings inside a logged-in page */
@@ -27,20 +28,20 @@
   font-size: 1.4rem;
   font-weight: 700;
   text-align: left;
-  margin: 0 0 1.25rem;
+  margin: 0 0 0.85rem;
   color: var(--ink);
 }
 
 /* ---------- Stat boxes ---------- */
 .stats-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-  gap: 1.25rem;
-  margin-bottom: 2rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 1rem;
+  margin-bottom: 1.5rem;
 }
 
 .stat-box {
-  padding: 1.1rem 1.25rem;
+  padding: 0.85rem 1rem;
   background: var(--paper);
   border: 2px solid var(--line);
   border-top-width: 3px;
@@ -53,13 +54,13 @@
 .stat-box:nth-child(3) { border-top-color: var(--success); }
 .stat-box:nth-child(4) { border-top-color: #585c78; }
 
-.stat-box .stat-label { color: #585c78; font-family: var(--font-display); font-size: 0.82rem; font-weight: 600; margin-bottom: 0.35rem; }
+.stat-box .stat-label { color: #585c78; font-family: var(--font-display); font-size: 0.82rem; font-weight: 600; margin-bottom: 0.25rem; }
 .stat-value {
   font-family: var(--font-mono);
-  font-size: 2rem;
+  font-size: 1.75rem;
   font-weight: 600;
   line-height: 1.1;
-  margin-bottom: 0.25rem;
+  margin-bottom: 0.15rem;
   color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
@@ -69,7 +70,7 @@
 .stat-change.neutral { color: #585c78; }
 
 /* ---------- Platform score cards ---------- */
-.platform-scores { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; }
+.platform-scores { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
 
 .platform-score {
   padding: 1.25rem;
@@ -125,4 +126,18 @@
 
 @media (max-width: 968px) {
   .platform-scores { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 640px) {
+  .page-header {
+    align-items: stretch;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+  }
+  .page-header > div { min-width: 0; }
+  .page-header .btn-upload { width: 100%; }
+  .page-title { font-size: clamp(1.65rem, 8vw, 2.2rem); }
+  .page-subtitle { font-size: 0.95rem; }
+  .stats-grid { gap: 0.5rem; margin-bottom: 0.5rem; }
+  .stat-value { font-size: 1.5rem; }
 }
