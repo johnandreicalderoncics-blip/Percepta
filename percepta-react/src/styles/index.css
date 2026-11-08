@@ -1,0 +1,283 @@
+@import "tailwindcss";
+
+:root {
+  /* Color — Percepta night-chart palette */
+  --ink:        #12142c;   /* outlines + text */
+  --ink-soft:   #585c78;   /* secondary text */
+  --muted:      #585c78;
+  --cream:      #fdfcf6;   /* page (paper) */
+  --paper:      #fdfcf6;
+  --white:      #FFFFFF;
+  --line:       #12142c;   /* border color */
+  --radius:     12px;
+
+  /* Navy scale */
+  --navy:       #1c2a86;
+  --navy-deep:  #12185a;
+  --navy-mid:   #1a2470;
+
+  /* Amber accent */
+  --amber:      #f4a72b;
+  --amber-deep: #d98a12;
+
+  /* Legacy aliases (pastel names kept so existing rules remap) */
+  --butter:     rgba(244, 167, 43, 0.12);
+  --blush:      rgba(244, 167, 43, 0.10);
+  --bubblegum:  #f4a72b;   /* primary action → amber */
+  --bubblegum-deep: #d98a12;
+  --lilac:      #e9ebf6;
+  --lavender:   #e9ebf6;
+  --grape:      #1c2a86;   /* accent / links → navy */
+  --mint:       rgba(31, 138, 92, 0.14);
+  --sky:        rgba(28, 42, 134, 0.10);
+  --success:    #1f8a5c;
+  --danger:     #c2412c;
+
+  /* Type */
+  --font-display: 'Space Grotesk Variable', 'Space Grotesk', 'Inter', system-ui, sans-serif;
+  --font-sans:    'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono:    'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+
+  /* Shape: radius steps with hierarchy (buttons < cards < panels) */
+  --r-sm: 12px;
+  --r-md: 20px;
+  --r-lg: 28px;
+
+  /* Hard shadows are solid offsets, never blurred */
+  --shadow-sm: 3px 3px 0 rgba(18, 20, 44, 0.30);
+  --shadow-md: 5px 5px 0 rgba(18, 20, 44, 0.30);
+  --shadow-lg: 8px 8px 0 rgba(18, 20, 44, 0.30);
+
+  --dots: radial-gradient(rgba(28, 42, 134, 0.10) 1.6px, transparent 2.1px);
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; min-height: 100%; }
+html, body, #root { max-width: 100%; overflow-x: hidden; }
+
+body {
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  background-color: var(--paper);
+  background-image: var(--dots);
+  background-size: 26px 26px;
+  color: var(--ink);
+  min-height: 100vh;
+}
+
+h1, h2, h3, h4 { font-family: var(--font-display); letter-spacing: -0.01em; }
+a { color: inherit; text-decoration: none; }
+button { font-family: inherit; cursor: pointer; }
+::selection { background: var(--amber); color: var(--ink); }
+
+:focus-visible {
+  outline: 3px solid var(--amber);
+  outline-offset: 3px;
+}
+
+/* Scrollbar */
+html,
+body,
+#root,
+.app-shell,
+.app-main,
+.admin-shell,
+.admin-nav,
+.admin-main {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+#root::-webkit-scrollbar,
+.app-shell::-webkit-scrollbar,
+.app-main::-webkit-scrollbar,
+.admin-shell::-webkit-scrollbar,
+.admin-nav::-webkit-scrollbar,
+.admin-main::-webkit-scrollbar {
+  display: none;
+}
+
+.scrollbar-none::-webkit-scrollbar { display: none; }
+.scrollbar-none { -ms-overflow-style: none; scrollbar-width: none; }
+
+/* --------------------------------------------------------------------------
+   Logo
+   -------------------------------------------------------------------------- */
+.logo-text {
+  font-family: var(--font-display);
+  font-size: 1.65rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--ink);
+}
+.logo-accent { color: var(--amber); }
+
+/* --------------------------------------------------------------------------
+   Buttons: one recipe, applied to every primary action in the app
+   -------------------------------------------------------------------------- */
+.btn-cta, .btn-primary, .btn-submit, .btn-verify, .btn-reset, .btn-upload,
+.btn-secondary, .btn-view, .btn-view-all, .btn-logout {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1rem;
+  line-height: 1.2;
+  padding: 0.7rem 1.35rem;
+  color: var(--line);
+  background: var(--amber);
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.12s ease;
+}
+
+.btn-cta:hover, .btn-primary:hover, .btn-submit:hover, .btn-verify:hover,
+.btn-reset:hover, .btn-upload:hover {
+  background: var(--amber-deep);
+  transform: translate(-1px, -1px);
+  box-shadow: 5px 5px 0 rgba(0, 0, 0, 0.35);
+}
+
+.btn-secondary, .btn-view-all { background: var(--paper); }
+.btn-secondary:hover, .btn-view-all:hover { background: var(--lilac); transform: translate(-1px, -1px); box-shadow: 5px 5px 0 rgba(0, 0, 0, 0.35); }
+
+.btn-view { background: var(--paper); color: var(--navy); font-size: 0.95rem; padding: 0.55rem 1.1rem; box-shadow: var(--shadow-sm); }
+.btn-view:hover { background: var(--lilac); transform: translate(-1px, -1px); box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.35); }
+
+.btn-view-all { width: 100%; box-shadow: var(--shadow-sm); font-size: 0.95rem; }
+
+.btn-logout { background: var(--paper); color: var(--danger); width: 100%; padding: 0.65rem; font-size: 0.95rem; box-shadow: var(--shadow-sm); }
+.btn-logout:hover { background: rgba(194, 65, 44, 0.10); transform: translate(-1px, -1px); box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.35); }
+
+.btn-cta:active, .btn-primary:active, .btn-submit:active, .btn-verify:active,
+.btn-reset:active, .btn-upload:active, .btn-secondary:active, .btn-view:active,
+.btn-view-all:active, .btn-logout:active {
+  transform: translate(2px, 2px);
+  box-shadow: 0 0 0 rgba(0, 0, 0, 0.35);
+}
+
+.btn-submit, .btn-verify, .btn-reset { width: 100%; margin-top: 0.25rem; }
+.btn-cta, .btn-secondary { font-size: 1.1rem; padding: 0.9rem 1.8rem; }
+
+button:disabled, .btn-submit:disabled, .btn-verify:disabled, .btn-reset:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+/* --------------------------------------------------------------------------
+   Forms
+   -------------------------------------------------------------------------- */
+.form-group { display: flex; flex-direction: column; gap: 0.4rem; }
+
+.form-group label {
+  font-weight: 700;
+  font-size: 0.95rem;
+  color: var(--ink);
+}
+
+.form-group input,
+.otp-input {
+  padding: 0.8rem 1rem;
+  font: inherit;
+  font-size: 1rem;
+  color: var(--ink);
+  background: var(--white);
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  transition: box-shadow 0.12s ease, background-color 0.12s ease;
+}
+
+.form-group input::placeholder { color: #585c78; }
+
+.form-group input:focus,
+.otp-input:focus {
+  outline: 3px solid transparent;           /* keeps a visible ring in forced-colors mode */
+  background: #f6f7fd;
+  box-shadow: 0 0 0 3px rgba(244, 167, 43, 0.35), 2px 2px 0 var(--line);
+}
+
+.form-error {
+  padding: 0.75rem 1rem;
+  margin-bottom: 1rem;
+  font-size: 0.95rem;
+  font-weight: 500;
+  color: var(--danger);
+  background: rgba(194, 65, 44, 0.10);
+  border: 2px solid var(--danger);
+  border-radius: var(--r-sm);
+}
+
+/* --------------------------------------------------------------------------
+   Auth-style page shells (login, register, verify, reset)
+   -------------------------------------------------------------------------- */
+.auth-page, .verify-page, .reset-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem;
+}
+
+.auth-card, .verify-card, .reset-card {
+  background: var(--white);
+  border: 2px solid var(--line);
+  border-radius: var(--r-lg);
+  padding: 2.75rem;
+  box-shadow: var(--shadow-lg);
+}
+
+.auth-title, .verify-title, .reset-title {
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1.15;
+  text-align: center;
+  margin: 0 0 0.5rem;
+  color: var(--ink);
+}
+
+.auth-subtitle, .verify-subtitle, .reset-subtitle {
+  text-align: center;
+  color: var(--ink-soft);
+  margin: 0 0 2rem;
+}
+
+.auth-switch, .back-link, .resend-text {
+  text-align: center;
+  color: var(--ink-soft);
+  font-size: 0.95rem;
+  margin: 1.5rem 0 0;
+}
+
+.auth-link, .link, .forgot-link, .resend-btn {
+  color: var(--navy);
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+  text-decoration-color: rgba(28, 42, 134, 0.35);
+  transition: text-decoration-color 0.12s ease;
+}
+.auth-link:hover, .link:hover, .forgot-link:hover, .resend-btn:hover { text-decoration-color: var(--navy); }
+.resend-btn { background: none; border: none; padding: 0; font-size: inherit; }
+
+@media (max-width: 640px) {
+  .auth-page, .verify-page, .reset-page { padding: 1rem; }
+  .auth-card, .verify-card, .reset-card { padding: 1.75rem 1.25rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

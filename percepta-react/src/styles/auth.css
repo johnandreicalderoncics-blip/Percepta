@@ -1,0 +1,86 @@
+.auth-container {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  max-width: 1100px;
+  width: 100%;
+  gap: 2.5rem;
+  align-items: stretch;
+}
+
+.auth-logo { grid-column: 1 / -1; text-align: center; margin-bottom: 1.5rem; }
+
+.auth-form { display: flex; flex-direction: column; gap: 1.25rem; }
+
+.form-footer { display: flex; justify-content: flex-end; margin-top: -0.5rem; }
+
+/* Info panel: navy block, like a chart legend card */
+.auth-info {
+  display: flex;
+  align-items: center;
+  padding: 2.75rem;
+  background: var(--navy-deep);
+  border: 2px solid var(--line);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-lg);
+  color: var(--paper);
+}
+
+.info-content h3 {
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1.15;
+  margin: 0 0 1rem;
+  text-wrap: balance;
+}
+.info-content p { color: rgba(253, 252, 246, 0.82); line-height: 1.6; margin: 0 0 2rem; }
+
+.info-stats { display: flex; flex-direction: column; gap: 1rem; }
+
+.info-stat {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.9rem 1.1rem;
+  background: var(--paper);
+  border: 2px solid var(--line);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-sm);
+  color: var(--ink);
+}
+.info-stat:nth-child(2) { background: var(--lilac); }
+.info-text { display: flex; flex-direction: column; }
+.info-number { font-family: var(--font-mono); font-size: 1.75rem; font-weight: 600; line-height: 1.1; }
+.info-label { font-size: 0.95rem; color: var(--ink-soft); }
+
+@media (max-width: 968px) {
+  .auth-container {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+  }
+  .auth-logo {
+    order: 1;
+    margin-bottom: 0.25rem;
+  }
+  .auth-card { order: 2; }
+  .auth-info {
+    order: 3;
+    padding: 2rem;
+  }
+}
+@media (max-width: 640px) {
+  .auth-page {
+    align-items: flex-start;
+    padding: 1.25rem 1rem 2rem;
+  }
+  .auth-logo .logo-text {
+    font-size: clamp(1.5rem, 8vw, 2rem);
+  }
+  .auth-card,
+  .auth-info {
+    width: 100%;
+  }
+  .auth-card { padding: 1.5rem 1.1rem; }
+  .auth-info { padding: 1.5rem; }
+  .info-content h3 { font-size: 1.6rem; }
+}

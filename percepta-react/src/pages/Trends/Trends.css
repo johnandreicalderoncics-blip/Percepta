@@ -1,0 +1,120 @@
+/* Trend monitor content styles. The app shell, sidebar and page header live
+   in components/Sidebar.css and styles/ui.css. */
+
+.trends-loading {
+  padding: 2rem;
+  text-align: center;
+  font-size: 1.1rem;
+  color: rgba(253, 252, 246, 0.85);
+}
+
+.trends-container {
+  display: flex;
+  gap: 2rem;
+  align-items: flex-start;
+}
+
+.trends-section {
+  flex: 1;
+  background: var(--paper);
+  border: 2px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: 6px 6px 0 rgba(0, 0, 0, 0.28);
+  display: flex;
+  flex-direction: column;
+}
+
+.trends-section .section-title {
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.1;
+  margin: 1.5rem 0 1rem;
+  color: var(--ink);
+  text-align: center;
+  padding: 0 1.5rem;
+}
+
+.section-description {
+  color: var(--ink-soft);
+  font-size: 0.95rem;
+  line-height: 1.5;
+  margin: 0 0 1.5rem;
+  text-align: center;
+  padding: 0 1.5rem;
+}
+
+.trends-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  flex-grow: 1;
+}
+
+.trend-item {
+  display: flex;
+  align-items: center;
+  padding: 1rem 1.5rem;
+  border-bottom: 1px solid rgba(18, 20, 44, 0.12);
+  transition: background-color 0.12s ease;
+}
+
+.trend-item:hover {
+  background: rgba(244, 167, 43, 0.08);
+}
+
+.trend-item:last-child {
+  border-bottom: none;
+}
+
+.trend-rank {
+  width: 30px;
+  font-family: var(--font-mono);
+  font-weight: 600;
+  color: var(--amber-deep);
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.trend-content {
+  flex: 1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+}
+
+.trend-value {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.trend-meta {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  color: #585c78;
+  font-weight: 500;
+}
+
+.trends-empty {
+  padding: 2rem;
+  text-align: center;
+  color: var(--ink-soft);
+  font-style: italic;
+}
+
+/* Responsive Styles */
+@media (max-width: 1040px) {
+  .trends-container {
+    flex-direction: column;
+  }
+}
+
+@media (max-width: 640px) {
+  .trends-container { gap: 1rem; }
+  .trends-section .section-title { font-size: 1.25rem; }
+  .section-description { font-size: 0.875rem; }
+  .trend-item { padding: 0.75rem 1rem; }
+  .trend-rank { width: 25px; }
+  .trend-content { align-items: flex-start; flex-direction: column; gap: 0.25rem; }
+  .trend-meta { font-size: 0.72rem; }
+}

@@ -1,0 +1,4 @@
+/* MainLayout now provides the authenticated shell (.app-shell .app-bg).
+   Shell grid, sidebar and app-main styles live in Sidebar.css. */
+
+.main-layout { min-height: 100vh; }

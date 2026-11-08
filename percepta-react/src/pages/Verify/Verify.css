@@ -1,0 +1,26 @@
+.verify-container { max-width: 500px; width: 100%; }
+.verify-logo { text-align: center; margin-bottom: 2rem; }
+.verify-subtitle { line-height: 1.5; }
+
+.verify-form { display: flex; flex-direction: column; gap: 2rem; }
+
+.otp-inputs { display: flex; gap: 0.75rem; justify-content: center; }
+
+.otp-input {
+  width: 4rem;
+  height: 4.25rem;
+  padding: 0;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 1.6rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  background: var(--white);
+  border: 2px solid var(--line);
+  border-radius: 12px;
+}
+
+@media (max-width: 640px) {
+  .otp-inputs { gap: 0.5rem; }
+  .otp-input { width: 2.9rem; height: 3.5rem; font-size: 1.4rem; }
+}
