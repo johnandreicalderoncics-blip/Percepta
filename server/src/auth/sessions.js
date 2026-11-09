@@ -43,8 +43,8 @@ export const issueSession = (res, userId) => {
   const maxAge = sessionTtlHours * 3_600_000;
   res.cookie(SESSION_COOKIE, encodePayload({ user_id: userId, exp: Date.now() + maxAge }), {
     httpOnly: true,
-    sameSite: 'lax',
-    secure: cookieSecure,
+    sameSite: 'none',
+    secure: true, // cookieSecure is true in production, false in dev; sameSite: 'none' requires secure
     path: '/',
     maxAge,
     signed: true,
