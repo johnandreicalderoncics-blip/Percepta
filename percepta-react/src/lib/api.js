@@ -2,7 +2,7 @@
 // talks to Supabase directly: every read and write goes through the API,
 // which authenticates the caller with an HTTP-only session cookie. No
 // credentials, tokens, or secrets are handled in this file.
-const BASE = '/api';
+const BASE = import.meta.env.VITE_API_URL ?? '/api';
 
 // Errors thrown by this module. `status` carries the HTTP status code so
 // callers can react precisely (401 session expired, 409 conflict, etc.).
