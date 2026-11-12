@@ -1,0 +1,64 @@
+import pytest
+
+from percepta.config import Settings, SettingsError
+
+
+def test_defaults_and_actor_input_from_environment():
+    settings = Settings.from_env(
+        {
+            "APIFY_TIKTOK_INPUT_JSON": '{"resultsLimit": 100}',
+            "MIN_TREND_OCCURRENCES": "5",
+        }
+    )
+
+    assert settings.daily_sample_size == 100
+    assert settings.lookback_days == 7
+    assert settings.min_trend_occurrences == 5
+    assert settings.apify_tiktok_input == {"resultsLimit": 100}
+    assert settings.apify_tiktok_actor_id == "clockworks/tiktok-scraper"
+    assert settings.apify_instagram_actor_id == "apify/instagram-scraper"
+
+
+def test_invalid_actor_input_is_reported():
+    with pytest.raises(SettingsError, match="APIFY_TIKTOK_INPUT_JSON"):
+        Settings.from_env({"APIFY_TIKTOK_INPUT_JSON": "[]"})
+
+
+def test_required_integration_settings_fail_explicitly():
+    with pytest.raises(SettingsError, match="APIFY_API_TOKEN"):
+        Settings.from_env({}).require_apify("tiktok")
+
+    settings = Settings.from_env({"APIFY_API_TOKEN": "token"})
+    with pytest.raises(SettingsError, match="actor ID"):
+        from dataclasses import replace
+
+        replace(settings, apify_tiktok_actor_id=None).require_apify("tiktok")
+
+    with pytest.raises(SettingsError, match="discovery seeds"):
+        settings.require_apify("tiktok")
+
+    with pytest.raises(SettingsError, match="SUPABASE_URL"):
+        settings.require_supabase()
+
+
+def test_invalid_numeric_setting_is_reported():
+    with pytest.raises(SettingsError, match="DAILY_SAMPLE_SIZE"):
+        Settings.from_env({"DAILY_SAMPLE_SIZE": "0"})
+
+
+def test_sample_size_can_be_configured_up_to_database_limit():
+    assert Settings.from_env({"DAILY_SAMPLE_SIZE": "10"}).daily_sample_size == 10
+    with pytest.raises(SettingsError, match="cannot exceed 100"):
+        Settings.from_env({"DAILY_SAMPLE_SIZE": "101"})
+
+
+def test_lookback_and_ranking_limits_cannot_be_weakened():
+    with pytest.raises(SettingsError, match="must be 7"):
+        Settings.from_env({"LOOKBACK_DAYS": "14"})
+    with pytest.raises(SettingsError, match="cannot exceed 10"):
+        Settings.from_env({"TRENDS_PER_CATEGORY": "11"})
+
+
+def test_scoring_api_key_must_have_sufficient_length():
+    with pytest.raises(SettingsError, match="at least 32"):
+        Settings.from_env({"PERCEPTA_API_KEY": "too-short"})

@@ -1,0 +1,168 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
+from typing import Mapping, Protocol, Sequence
+
+from percepta.apify import IncompleteSampleError
+from percepta.collector import FailoverCollector
+from percepta.config import Settings
+from percepta.engine import (
+    ActiveTrend,
+    TrendKey,
+    compute_daily_frequencies,
+    rank_active_trends,
+)
+from percepta.models import Platform, TrendFrequency, VideoPost
+from percepta.supabase import SupabaseRepository
+
+
+class Collector(Protocol):
+    async def collect(
+        self, platform: Platform, *, now: datetime | None = None
+    ) -> tuple[VideoPost, ...]: ...
+
+    async def aclose(self) -> None: ...
+
+
+class TrendRepository(Protocol):
+    async def begin_run(self, platform: Platform, collected_on: date) -> str: ...
+
+    async def stage_posts(
+        self, run_id: str, platform: Platform, posts: Sequence[VideoPost]
+    ) -> None: ...
+
+    async def previous_frequencies(
+        self, platform: Platform, previous_day: date
+    ) -> Mapping[TrendKey, float] | None: ...
+
+    async def publish_snapshot(
+        self,
+        run_id: str,
+        sample_size: int,
+        frequencies: Sequence[TrendFrequency],
+        trends: Sequence[ActiveTrend],
+    ) -> None: ...
+
+    async def fail_run(
+        self, run_id: str, *, status: str, sample_size: int, error: str
+    ) -> None: ...
+
+    async def aclose(self) -> None: ...
+
+
+@dataclass(frozen=True)
+class DailyCollectionResult:
+    run_id: str
+    platform: Platform
+    collected_on: date
+    sample_size: int
+    frequency_count: int
+    active_trend_count: int
+
+
+class DailyCollectionError(RuntimeError):
+    pass
+
+
+async def run_platform_daily(
+    settings: Settings,
+    platform: Platform,
+    *,
+    now: datetime | None = None,
+    collector: Collector | None = None,
+    repository: TrendRepository | None = None,
+) -> DailyCollectionResult:
+    current_time = now or datetime.now(UTC)
+    current_time = (
+        current_time.replace(tzinfo=UTC)
+        if current_time.tzinfo is None
+        else current_time.astimezone(UTC)
+    )
+    collected_on = current_time.date()
+    owns_collector = collector is None
+    owns_repository = repository is None
+    repository = repository or SupabaseRepository(settings)
+    collector = collector or FailoverCollector(settings)
+
+    run_id: str | None = None
+    observed_sample_size = 0
+    try:
+        run_id = await repository.begin_run(platform, collected_on)
+        posts = await collector.collect(platform, now=current_time)
+        observed_sample_size = len(posts)
+        if observed_sample_size != settings.daily_sample_size:
+            raise IncompleteSampleError(
+                platform, settings.daily_sample_size, observed_sample_size
+            )
+        await repository.stage_posts(run_id, platform, posts)
+        frequencies = compute_daily_frequencies(
+            posts,
+            collected_on=collected_on,
+            sample_size=settings.daily_sample_size,
+        )
+        previous_frequencies = await repository.previous_frequencies(
+            platform, collected_on - timedelta(days=1)
+        )
+        active_trends = rank_active_trends(
+            frequencies,
+            previous_frequencies=previous_frequencies,
+            minimum_occurrences=settings.min_trend_occurrences,
+            limit_per_category=settings.trends_per_category,
+        )
+        await repository.publish_snapshot(
+            run_id,
+            settings.daily_sample_size,
+            frequencies,
+            active_trends,
+        )
+        return DailyCollectionResult(
+            run_id=run_id,
+            platform=platform,
+            collected_on=collected_on,
+            sample_size=observed_sample_size,
+            frequency_count=len(frequencies),
+            active_trend_count=len(active_trends),
+        )
+    except IncompleteSampleError as exc:
+        if run_id is not None:
+            await repository.fail_run(
+                run_id,
+                status="incomplete",
+                sample_size=exc.actual,
+                error=str(exc),
+            )
+        raise
+    except Exception as exc:
+        if run_id is not None:
+            await repository.fail_run(
+                run_id,
+                status="failed",
+                sample_size=observed_sample_size,
+                error=str(exc),
+            )
+        raise
+    finally:
+        if owns_collector:
+            await collector.aclose()
+        if owns_repository:
+            await repository.aclose()
+
+
+async def run_daily_collection(
+    settings: Settings,
+    *,
+    now: datetime | None = None,
+) -> tuple[DailyCollectionResult, ...]:
+    results: list[DailyCollectionResult] = []
+    failures: list[str] = []
+    for platform in Platform:
+        try:
+            results.append(
+                await run_platform_daily(settings, platform, now=now)
+            )
+        except Exception as exc:
+            failures.append(f"{platform.value}: {exc}")
+    if failures:
+        raise DailyCollectionError("; ".join(failures))
+    return tuple(results)
