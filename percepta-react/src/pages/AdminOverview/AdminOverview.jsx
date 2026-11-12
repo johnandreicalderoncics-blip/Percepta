@@ -28,12 +28,10 @@ const AdminOverview = ({ mode = 'overview' }) => {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [statusFilter, setStatusFilter] = useState('all');
   const [statusActionUserId, setStatusActionUserId] = useState(null);
-  const [trendRefreshState, setTrendRefreshState] = useState('idle');
 
   const addDialogRef = useRef(null);
   const editDialogRef = useRef(null);
   const deleteDialogRef = useRef(null);
-  const refreshTrendsRef = useRef(null);
 
   // User management goes through the backend's admin endpoints, authorized
   // by the session cookie (the backend rejects non-admins with 403).
@@ -77,6 +75,7 @@ const AdminOverview = ({ mode = 'overview' }) => {
       if (a.status !== 'pending' && b.status === 'pending') return 1;
       return a.email.localeCompare(b.email);
     });
+  const trendPlatforms = trendsQuery.data?.platforms || [];
   const run = trendsQuery.data?.run || null;
   const trendTotal = trendsQuery.data
     ? trendsQuery.data.counts.audio +
@@ -96,12 +95,14 @@ const AdminOverview = ({ mode = 'overview' }) => {
     ? toFriendlyError(mutationError)
     : usersQuery.error
       ? toFriendlyError(usersQuery.error)
-      : null;
+      : trendsQuery.error
+        ? toFriendlyError(trendsQuery.error)
+        : null;
 
   const handleTryAgain = () => {
     setMutationError(null);
     usersQuery.refetch();
-    if (!trendsQuery.data && trendsQuery.error) trendsQuery.refetch();
+    if (trendsQuery.error) trendsQuery.refetch();
   };
 
   // Handle adding a new user (the backend hashes the password)
@@ -189,41 +190,15 @@ const AdminOverview = ({ mode = 'overview' }) => {
     }
   };
 
-  // The collection pipeline (Apify/Firecrawl) is not implemented in the API
-  // yet; the button surfaces the server's honest response either way.
-  const handleRefreshTrends = async () => {
-    setTrendRefreshState('loading');
-    try {
-      await adminRequest('POST', '/trends/refresh');
-      setTrendRefreshState('idle');
-      setNotice('Trend collection refresh started.');
-      setMutationError(null);
-      trendsQuery.refetch();
-    } catch (err) {
-      setTrendRefreshState('idle');
-      setMutationError(err);
-    }
-  };
-
-  useEffect(() => {
-    refreshTrendsRef.current = handleRefreshTrends;
-  });
-
-  // AdminHeader actions remain available from every admin route and use
-  // browser events to invoke the existing page-level handlers.
+  // AdminHeader actions remain available from every admin route.
   useEffect(() => {
     const handleAddUserAction = () => {
       setMutationError(null);
       setShowAddUserModal(true);
     };
-    const handleRefreshAction = () => {
-      refreshTrendsRef.current?.();
-    };
     window.addEventListener('admin:add-user', handleAddUserAction);
-    window.addEventListener('admin:refresh-trends', handleRefreshAction);
     return () => {
       window.removeEventListener('admin:add-user', handleAddUserAction);
-      window.removeEventListener('admin:refresh-trends', handleRefreshAction);
     };
   }, []);
 
@@ -348,19 +323,11 @@ const AdminOverview = ({ mode = 'overview' }) => {
                 Maintain the daily top ten audio, hashtag, and keyword trends for each platform.
               </p>
             </div>
-            <button
-              onClick={handleRefreshTrends}
-              className="btn-primary btn-arrow"
-              disabled={trendRefreshState === 'loading'}
-            >
-              {trendRefreshState === 'loading' ? 'Refreshing...' : 'Run manual refresh'}
-            </button>
           </div>
           <div className="trend-status-grid">
             <div>
               <span>Collection schedule</span>
-              {/* No schedule data source exists yet; say so honestly. */}
-              <strong>Unavailable</strong>
+              <strong>Daily, 00:00 PHT (when Supabase Cron is configured)</strong>
             </div>
             <div>
               <span>Active records</span>
@@ -370,12 +337,24 @@ const AdminOverview = ({ mode = 'overview' }) => {
               <span>Last refresh</span>
               <strong>
                 {run
-                  ? new Date(run.run_date).toLocaleString()
+                  ? formatDate(run.run_date)
                   : trendsQuery.error
                     ? 'Unavailable'
                     : 'No runs recorded'}
               </strong>
             </div>
+          </div>
+          <div className="trend-platform-status" aria-label="Platform collection status">
+            {trendPlatforms.map((platform) => {
+              const platformTotal = platform.audio.length + platform.hashtag.length + platform.keyword.length;
+              return (
+                <div className="trend-platform-status-row" key={platform.id}>
+                  <strong>{platform.name}</strong>
+                  <span>{platformTotal} active trend(s)</span>
+                  <span>{platform.run ? `Latest sample: ${formatDate(platform.run.run_date)}` : 'No active snapshot'}</span>
+                </div>
+              );
+            })}
           </div>
           </section>
         )}

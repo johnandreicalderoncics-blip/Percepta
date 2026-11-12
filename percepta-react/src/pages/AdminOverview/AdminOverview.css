@@ -60,6 +60,25 @@
 .trend-status-grid span { color: var(--ink-soft); font-size: 0.8rem; }
 .trend-status-grid strong { font-family: var(--font-mono); font-size: 0.9rem; }
 
+.trend-platform-status {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.trend-platform-status-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.75rem 0.85rem;
+  background: rgba(28, 42, 134, 0.06);
+  border: 1px solid rgba(18, 20, 44, 0.16);
+  border-radius: 10px;
+}
+
+.trend-platform-status-row span { color: var(--ink-soft); font-size: 0.85rem; }
+
 .stat-value-sm { font-size: 1.5rem; }
 
 .user-actions { display: flex; justify-content: flex-end; margin-bottom: 1rem; }

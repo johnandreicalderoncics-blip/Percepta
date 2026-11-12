@@ -1,6 +1,6 @@
-import { ApiError } from '../http.js';
+import { ApiError } from "../http.js";
 
-const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 // CSRF defense layered on SameSite=Lax cookies: for state-changing requests,
 // an Origin/Referer header (when the browser sends one) must match the Host
@@ -13,12 +13,13 @@ export const originCheck = (req, _res, next) => {
   if (!origin) return next(); // non-browser clients (curl, tests)
 
   try {
-    const allowedOrigin = process.env.ALLOWED_ORIGIN || `http://${req.headers.host}`;
-    if (new URL(origin).origin !== allowedOrigin)  {
-      return next(new ApiError(403, 'Cross-origin request rejected.'));
+    const allowedOrigin =
+      process.env.ALLOWED_ORIGIN || `http://${req.headers.host}`;
+    if (new URL(origin).origin !== new URL(allowedOrigin).origin) {
+      return next(new ApiError(403, "Cross-origin request rejected."));
     }
   } catch {
-    return next(new ApiError(403, 'Invalid Origin header.'));
+    return next(new ApiError(403, "Invalid Origin header."));
   }
   next();
 };

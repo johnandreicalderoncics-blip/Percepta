@@ -16,9 +16,15 @@ const required = (name) => {
 
 export const getConfig = () => {
   const serviceKey = required('SUPABASE_SERVICE_ROLE_KEY');
+  const trendScorerApiKey = process.env.TREND_SCORER_API_KEY || null;
+  if (trendScorerApiKey && trendScorerApiKey.length < 32) {
+    throw new Error('TREND_SCORER_API_KEY must contain at least 32 characters.');
+  }
   return {
     supabaseUrl: required('SUPABASE_URL'),
     supabaseServiceKey: serviceKey,
+    trendScorerUrl: (process.env.TREND_SCORER_URL || 'http://127.0.0.1:8000').replace(/\/+$/, ''),
+    trendScorerApiKey,
     port: Number(process.env.PORT) || 3001,
     sessionTtlHours: Number(process.env.SESSION_TTL_HOURS) || 72,
     cookieSecure: process.env.COOKIE_SECURE === 'true',

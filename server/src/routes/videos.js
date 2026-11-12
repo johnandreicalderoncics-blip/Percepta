@@ -8,8 +8,11 @@ import {
   validateFilename,
 } from '../http.js';
 import { requireAuth } from '../middleware/requireAuth.js';
+import { getConfig } from '../env.js';
+import { scoreWithTrendEngine } from '../trendScorer.js';
 
 const router = Router();
+const SCORABLE_PLATFORMS = new Set(['tiktok', 'instagram_reels']);
 
 // Splits "#a #b, c" style input into clean unique element values.
 const splitTags = (raw) => {
@@ -125,6 +128,70 @@ router.post(
     }
 
     res.status(201).json({ video_id: video.video_id });
+  })
+);
+
+// POST /api/videos/:videoId/fit-score — score only a video owned by the
+// authenticated user. The Python API key stays between backend services.
+router.post(
+  '/:videoId/fit-score',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const videoId = req.params.videoId;
+    if (!isUuid(videoId)) throw new ApiError(400, 'Invalid video id.');
+
+    const platform = String(req.body?.platform ?? '').trim().toLowerCase();
+    if (!SCORABLE_PLATFORMS.has(platform)) {
+      throw new ApiError(400, 'Choose TikTok or Instagram Reels for scoring.');
+    }
+
+    const db = getDb();
+    const { data: video, error: videoError } = await db
+      .from('video')
+      .select('video_id, caption, content_category')
+      .eq('video_id', videoId)
+      .eq('user_id', req.user.user_id)
+      .maybeSingle();
+    if (videoError) throw new ApiError(500, `Failed to load video: ${videoError.message}`);
+    if (!video) throw new ApiError(404, 'Video not found.');
+
+    const { data: elements, error: elementsError } = await db
+      .from('video_element')
+      .select('value, category:metadata_category(name)')
+      .eq('video_id', videoId);
+    if (elementsError) {
+      throw new ApiError(500, `Failed to load video metadata: ${elementsError.message}`);
+    }
+
+    const byCategory = { audio: [], hashtag: [], keyword: [] };
+    for (const element of elements) {
+      const category = element.category?.name?.toLowerCase();
+      if (category in byCategory) byCategory[category].push(element.value);
+    }
+    if (
+      byCategory.hashtag.slice(0, 5).some((value) => value.length > 200) ||
+      byCategory.keyword.slice(0, 5).some((value) => value.length > 200)
+    ) {
+      throw new ApiError(400, 'Hashtags and keywords must be 200 characters or fewer.');
+    }
+
+    const config = getConfig();
+    const result = await scoreWithTrendEngine(
+      {
+        platform,
+        video_id: video.video_id,
+        caption: video.caption || '',
+        content_category: video.content_category || 'uncategorized',
+        audio_title: byCategory.audio[0] || null,
+        hashtags: byCategory.hashtag.slice(0, 5),
+        keywords: byCategory.keyword.slice(0, 5),
+      },
+      {
+        url: config.trendScorerUrl,
+        apiKey: config.trendScorerApiKey,
+      }
+    );
+    res.json({ score: result });
   })
 );
 

@@ -66,7 +66,6 @@ const AdminHeader = () => {
 
       <div className="admin-header-actions">
         <button type="button" className="admin-quick-action" onClick={() => dispatchAdminAction('add-user')}>Add User</button>
-        <button type="button" className="admin-quick-action" onClick={() => dispatchAdminAction('refresh-trends')}>Refresh Trends</button>
         <button type="button" className="admin-quick-action" onClick={() => navigate('/admin/overview#system-logs')}>System Logs</button>
         <button
           type="button"

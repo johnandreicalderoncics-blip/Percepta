@@ -110,9 +110,8 @@ router.patch(
 );
 
 // DELETE /api/admin/users/:userId — removes the account. The user's auth
-// tokens are removed first (FK); other referencing records (videos,
-// evaluations) surface a 409 instead of cascading, since the schema may not
-// define ON DELETE behavior and must not be altered.
+// tokens are removed first (FK cascade is also defined); the video foreign key
+// restricts deletion when videos remain, which is reported as a 409.
 router.delete(
   '/users/:userId',
   requireAuth,

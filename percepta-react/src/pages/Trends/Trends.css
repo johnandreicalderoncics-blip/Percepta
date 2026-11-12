@@ -14,6 +14,36 @@
   align-items: flex-start;
 }
 
+.trend-platform-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1.25rem;
+  padding: 0.85rem 1rem;
+  color: var(--ink);
+  background: var(--paper);
+  border: 2px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.trend-platform-toolbar label { font-weight: 700; }
+
+.trend-platform-toolbar select {
+  min-height: 44px;
+  padding: 0.45rem 0.8rem;
+  color: var(--ink);
+  background: var(--paper);
+  border: 2px solid var(--line);
+  border-radius: 8px;
+  font: inherit;
+}
+
+.trend-run-date {
+  margin-left: auto;
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+}
+
 .trends-section {
   flex: 1;
   background: var(--paper);
@@ -89,11 +119,16 @@
 }
 
 .trend-meta {
+  display: grid;
+  justify-items: end;
+  gap: 0.2rem;
   font-family: var(--font-mono);
   font-size: 0.8rem;
   color: #585c78;
   font-weight: 500;
 }
+
+.trend-count { color: var(--ink-soft); font-family: var(--font-sans); font-size: 0.72rem; }
 
 .trends-empty {
   padding: 2rem;
@@ -111,6 +146,8 @@
 
 @media (max-width: 640px) {
   .trends-container { gap: 1rem; }
+  .trend-platform-toolbar { align-items: stretch; flex-direction: column; }
+  .trend-run-date { margin-left: 0; }
   .trends-section .section-title { font-size: 1.25rem; }
   .section-description { font-size: 0.875rem; }
   .trend-item { padding: 0.75rem 1rem; }

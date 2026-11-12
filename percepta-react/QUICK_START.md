@@ -1,105 +1,62 @@
-# 🚀 Percepta - Quick Start Guide
+# Percepta Quick Start
 
-## Before You Begin
+## Prerequisites
 
-Your app is already set up with Supabase authentication! You just need to configure your Supabase project.
+- Node.js 20 or newer
+- Python 3.11 or newer
+- A Supabase project with the Percepta application schema
 
-## ⚡ 5-Minute Setup
+The browser calls the Express API. Supabase service credentials and the
+Python scorer key belong in server-side environment files only; the frontend
+does not need Supabase environment variables.
 
-### 1. Create Supabase Project (2 min)
-```
-1. Go to https://supabase.com
-2. Click "New Project"
-3. Name: Percepta
-4. Choose a password
-5. Select region
-6. Click "Create"
-```
+## Configure services
 
-### 2. Get Your Credentials (1 min)
-```
-1. In Supabase dashboard, click Settings ⚙️
-2. Click "API"
-3. Copy:
-   - Project URL
-   - anon public key
-```
+1. Copy `server/.env.example` to `server/.env` and set the Supabase project URL
+   and server-only service-role key.
+2. Follow [the Supabase setup guide](./SUPABASE_SETUP.md) to check the database
+   prerequisites and apply the additive trend-engine migration.
+3. Configure the Python service using [`../../scrapper/README.md`](../../scrapper/README.md).
+   Set the same scorer key in the Python and Express environments.
 
-### 3. Update .env File (30 sec)
-```env
-VITE_SUPABASE_URL=your-project-url
-VITE_SUPABASE_ANON_KEY=your-anon-key
+## Start locally
+
+From the Percepta repository root, start Express in one terminal:
+
+```powershell
+cd server
+npm install
+npm run dev
 ```
 
-### 4. Set Up Database (1 min)
-```
-1. In Supabase, go to SQL Editor
-2. Copy SQL from SUPABASE_SETUP.md
-3. Run each section
-4. Done!
-```
+Start the React development server in another terminal:
 
-### 5. Enable Email Auth (30 sec)
-```
-1. Go to Authentication → Providers
-2. Enable "Email"
-3. Turn on "Confirm email"
-4. Save
+```powershell
+cd percepta-react
+npm install
+npm run dev
 ```
 
-## ✅ Test Your Setup
+Start the Python scoring API in another terminal:
 
-```bash
-# Your server is already running at:
-http://localhost:5173
+```powershell
+cd ..\scrapper
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -e ".[dev]"
+Copy-Item .env.example .env
+uvicorn percepta.api:app --host 127.0.0.1 --port 8000
 ```
 
-Try:
-1. Click "Get Started"
-2. Fill registration form
-3. Check email for code
-4. Enter verification code
-5. See your dashboard!
+Set the required values in each `.env` before using Supabase-backed features.
+The daily trend collector is a separate scheduled job; follow the Python
+service guide and check provider pricing before enabling it.
 
-## 🎯 What Works Right Now
+## Verify
 
-✅ User Registration  
-✅ Email Verification  
-✅ Login/Logout  
-✅ Password Reset  
-✅ Protected Dashboard  
-✅ User Profiles  
-
-## 📝 Important Files
-
-- `.env` - Your Supabase credentials (NEVER commit this!)
-- `SUPABASE_SETUP.md` - Detailed setup guide
-- `src/lib/supabase.js` - Supabase client
-- `src/contexts/AuthContext.jsx` - Auth management
-
-## 🐛 Common Issues
-
-**"Invalid API Key"**
-→ Check `.env` file and restart server
-
-**No email received**
-→ Check spam folder or Supabase logs
-
-**Can't login**
-→ Make sure email is verified in Supabase dashboard
-
-## 📚 Next Steps
-
-After basic setup works:
-1. Implement video upload
-2. Connect to AI analysis API
-3. Build trends integration
-4. Create history page
-
-## 🆘 Need Help?
-
-Check `SUPABASE_SETUP.md` for detailed instructions!
-
----
-
-**Current Status**: ✅ Frontend Complete | ⏳ Backend Integration Pending
+- Open the Vite URL printed by `npm run dev`.
+- Register and sign in; in development, Express can expose verification codes
+  when `DEV_EXPOSE_OTP=true`.
+- Check the Trends page after a successful collection run.
+- Try video scoring after applying the trend-engine migration and configuring
+  matching scorer API keys in Python and Express.

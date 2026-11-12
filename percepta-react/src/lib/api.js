@@ -4,8 +4,6 @@
 // credentials, tokens, or secrets are handled in this file.
 const BASE = import.meta.env.VITE_API_URL ?? '/api';
 
-// Errors thrown by this module. `status` carries the HTTP status code so
-// callers can react precisely (401 session expired, 409 conflict, etc.).
 export class ApiError extends Error {
   constructor(message, { status = null, details = null } = {}) {
     super(message);
@@ -15,8 +13,6 @@ export class ApiError extends Error {
   }
 }
 
-// Turn an API/transport error into something a user can act on.
-// Never swallows the failure: this only re-labels it.
 export const toFriendlyError = (err) => {
   if (err instanceof ApiError) return err.message;
   if (err?.message?.includes('Failed to fetch') || err?.message?.includes('NetworkError')) {
@@ -54,8 +50,6 @@ const request = async (path, { method = 'GET', body } = {}) => {
   return data;
 };
 
-// --- Reference data (reads) -------------------------------------------------
-
 export const fetchPlatforms = async () => {
   const data = await request('/platforms');
   return data.platforms;
@@ -66,37 +60,28 @@ export const fetchMetadataCategories = async () => {
   return data.categories;
 };
 
-// Ranked trends from the latest collection run, grouped by category
-// ('audio' | 'hashtag' | 'keyword'), already shaped for the Trends page.
-export const fetchLatestTrends = async () => {
-  const data = await request('/trends');
-  const groups = { audio: data.audio, hashtag: data.hashtag, keyword: data.keyword };
-  // The API leaves presentation flags out; derive them like the old client did.
-  for (const key of Object.keys(groups)) {
-    groups[key] = groups[key].map((trend) => ({
-      ...trend,
-      status: trend.tgr > 0 ? 'Growing' : 'New',
-    }));
-  }
-  return groups;
-};
+export const fetchLatestTrends = () => request('/trends');
 
-// Latest collection run + per-group record counts for the Admin Overview
-// trend status. Raw read of GET /trends; separate from fetchLatestTrends so
-// the Trends page's return shape is untouched.
 export const fetchTrendRunStatus = async () => {
-  const data = await request('/trends');
+  const data = await fetchLatestTrends();
+  const runs = data.platforms
+    .map((platform) => platform.run)
+    .filter(Boolean)
+    .sort((left, right) => right.run_date.localeCompare(left.run_date));
+  const counts = data.platforms.reduce(
+    (total, platform) => ({
+      audio: total.audio + platform.audio.length,
+      hashtag: total.hashtag + platform.hashtag.length,
+      keyword: total.keyword + platform.keyword.length,
+    }),
+    { audio: 0, hashtag: 0, keyword: 0 }
+  );
   return {
-    run: data.run,
-    counts: {
-      audio: data.audio.length,
-      hashtag: data.hashtag.length,
-      keyword: data.keyword.length,
-    },
+    platforms: data.platforms,
+    run: runs[0] || null,
+    counts,
   };
 };
-
-// --- Videos (read / create / delete) ---------------------------------------
 
 export const fetchUserVideos = async () => {
   const data = await request('/videos');
@@ -108,16 +93,11 @@ export const fetchUserRecommendations = async () => {
   return data.recommendations;
 };
 
-// Dashboard payload: the user's videos plus evaluations/recommendations.
 export const fetchDashboardData = async () => {
   const data = await request('/dashboard');
   return { videos: data.videos, recommendations: data.recommendations };
 };
 
-// Saves the video record and its creator metadata in one server-side
-// transaction-ish call: the backend inserts the video row, splits the
-// hashtag/keyword/audio text into video_element rows, and rolls the video
-// row back if the elements fail.
 export const saveVideo = async ({ filename, caption, hashtags, keywords, audioTitle }) => {
   const data = await request('/videos', {
     method: 'POST',
@@ -126,15 +106,18 @@ export const saveVideo = async ({ filename, caption, hashtags, keywords, audioTi
   return data.video_id;
 };
 
-// A video's elements are removed server-side before the video row; further
-// referenced rows (evaluations, matches) surface a 409 that callers display
-// instead of silently dropping the video.
+export const scoreVideo = async (videoId, platform) => {
+  const data = await request(`/videos/${videoId}/fit-score`, {
+    method: 'POST',
+    body: { platform },
+  });
+  return data.score;
+};
+
 export const deleteVideo = async (videoId) => {
   await request(`/videos/${videoId}`, { method: 'DELETE' });
 };
 
-// "Clear All": the server deletes every video the user owns and reports
-// partial failures honestly; we surface them instead of pretending success.
 export const deleteUserVideos = async () => {
   const data = await request('/videos', { method: 'DELETE' });
   if (data.failed?.length > 0) {

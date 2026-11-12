@@ -1,12 +1,13 @@
 import { useRef, useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
-import { saveVideo, toFriendlyError } from '../../lib/api';
+import { saveVideo, scoreVideo, toFriendlyError } from '../../lib/api';
 import '../../styles/pages.css';
 
 const UploadPage = () => {
   const { user } = useAuth();
   const [uploadedVideo, setUploadedVideo] = useState(null);
   const [analysisResult, setAnalysisResult] = useState(null);
+  const [platform, setPlatform] = useState('tiktok');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [metadata, setMetadata] = useState({
@@ -38,6 +39,7 @@ const UploadPage = () => {
       }
 
       setUploadedVideo(file);
+      setAnalysisResult(null);
       setError(null);
       setSaveState('idle');
       setSaveError(null);
@@ -49,9 +51,7 @@ const UploadPage = () => {
         if (video.duration > 60) {
           setUploadedVideo(null);
           setError('Video duration must be 60 seconds or less.');
-          return;
         }
-        simulateAnalysis(file);
       };
       video.onerror = () => {
         URL.revokeObjectURL(video.src);
@@ -62,33 +62,11 @@ const UploadPage = () => {
     }
   };
 
-  const simulateAnalysis = async (file) => {
+  const analyzeVideo = async (file) => {
     setLoading(true);
     setError(null);
 
     try {
-      // Simulate API delay
-      await new Promise(resolve => setTimeout(resolve, 2000));
-
-      // Mock analysis results
-      const mockResults = {
-        videoTitle: file.name.replace(/\.[^/.]+$/, ""),
-        uploadDate: new Date().toLocaleDateString('en-US', {
-          year: 'numeric',
-          month: 'long',
-          day: 'numeric'
-        }),
-        analysis: [
-          { platform: 'TikTok', score: Math.floor(Math.random() * 30) + 70, trend: Math.random() > 0.5 ? 'rising' : 'stable', breakdown: { audio: 82, hashtags: 76, keywords: 71 } },
-          { platform: 'Instagram Reels', score: Math.floor(Math.random() * 30) + 70, trend: Math.random() > 0.5 ? 'rising' : 'stable', breakdown: { audio: 78, hashtags: 84, keywords: 73 } }
-        ]
-      };
-
-      setAnalysisResult(mockResults);
-
-      // Persist the upload and its metadata through the backend API. The
-      // displayed scores are local estimates, but the saved record is real; a
-      // failed save is surfaced, never silently swallowed.
       if (!savedVideoIdRef.current) {
         setSaveState('saving');
         setSaveError(null);
@@ -108,10 +86,21 @@ const UploadPage = () => {
         } catch (saveErr) {
           setSaveState('error');
           setSaveError(toFriendlyError(saveErr));
+          throw saveErr;
         }
       }
-    } catch (err) {
-      setError('Analysis failed. Please try again.');
+      const score = await scoreVideo(savedVideoIdRef.current, platform);
+      setAnalysisResult({
+        videoTitle: file.name.replace(/\.[^/.]+$/, ''),
+        uploadDate: new Date().toLocaleDateString('en-US', {
+          year: 'numeric',
+          month: 'long',
+          day: 'numeric',
+        }),
+        ...score,
+      });
+    } catch (analysisError) {
+      setError(toFriendlyError(analysisError));
     } finally {
       setLoading(false);
     }
@@ -119,7 +108,7 @@ const UploadPage = () => {
 
   const handleRetry = () => {
     if (uploadedVideo) {
-      simulateAnalysis(uploadedVideo);
+      analyzeVideo(uploadedVideo);
     }
   };
 
@@ -144,10 +133,22 @@ const UploadPage = () => {
           <div>
             <h2 className="section-title">Content metadata</h2>
             <p className="page-subtitle">Add the details you plan to publish with this video.</p>
+            <p className="page-subtitle">The video file is checked in your browser; only its metadata is sent for scoring.</p>
           </div>
           <span className="mono metadata-required">OPTIONAL</span>
         </div>
         <div className="metadata-grid">
+          <div className="form-group">
+            <label htmlFor="target-platform">Platform to evaluate</label>
+            <select
+              id="target-platform"
+              value={platform}
+              onChange={(e) => setPlatform(e.target.value)}
+            >
+              <option value="tiktok">TikTok</option>
+              <option value="instagram_reels">Instagram Reels</option>
+            </select>
+          </div>
           <div className="form-group">
             <label htmlFor="planned-caption">Planned caption</label>
             <textarea
@@ -199,7 +200,7 @@ const UploadPage = () => {
             <h2>Analysis Results for "{analysisResult.videoTitle}"</h2>
             <p className="results-date mono">Analyzed on {analysisResult.uploadDate}</p>
             <p className="results-note">
-              Scores below are preliminary local estimates — database-backed evaluation pending.
+              Metadata-based score against the selected platform's active trends.
             </p>
           </section>
 
@@ -217,39 +218,26 @@ const UploadPage = () => {
           )}
 
           <div className="platform-scores">
-            {analysisResult.analysis.map((platform) => (
-              <div key={platform.platform} className="platform-score">
-                <div className="platform-info">
-                  <span className="platform-name">{platform.platform}</span>
-                </div>
-                <div className="score-circle">
-                  <div className="score-value">{platform.score}</div>
-                </div>
-                <div className="score-label">Platform Fit Score</div>
-                <dl className="score-breakdown">
-                  <div><dt>Audio</dt><dd>{platform.breakdown.audio}</dd></div>
-                  <div><dt>Hashtags</dt><dd>{platform.breakdown.hashtags}</dd></div>
-                  <div><dt>Keywords</dt><dd>{platform.breakdown.keywords}</dd></div>
-                </dl>
-                <div className="trend-indicator">
-                  {platform.trend === 'rising' ? (
-                    <span className="trend-up">Rising</span>
-                  ) : (
-                    <span className="trend-stable">Stable</span>
-                  )}
-                </div>
+            <div className="platform-score">
+              <div className="platform-info">
+                <span className="platform-name">
+                  {analysisResult.platform === 'instagram_reels' ? 'Instagram Reels' : 'TikTok'}
+                </span>
               </div>
-            ))}
-          </div>
-
-          <div className="recommendations">
-            <h3>Recommendations</h3>
-            <p>
-              Based on your analysis, consider {analysisResult.analysis
-                .filter(p => p.trend === 'rising')
-                .map(p => p.platform)
-                .join(' and ') || 'both platforms'} for optimal reach.
-            </p>
+              <div className="score-circle">
+                <div className="score-value">{analysisResult.score.toFixed(1)}</div>
+              </div>
+              <div className="score-label">Platform Fit Score</div>
+              <p>{analysisResult.matched_elements} of {analysisResult.total_elements} metadata elements matched</p>
+              <dl className="score-breakdown">
+                {analysisResult.category_scores.map((item) => (
+                  <div key={item.category}>
+                    <dt>{item.category}</dt>
+                    <dd>{item.score.toFixed(1)}% ({item.matched_elements}/{item.total_elements})</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
           </div>
 
           <div className="upload-actions">
@@ -262,8 +250,8 @@ const UploadPage = () => {
             }} className="btn-secondary">
               Upload Another Video
             </button>
-            <button onClick={handleRetry} className="btn-primary">
-              Re-analyze
+            <button onClick={handleRetry} className="btn-primary" disabled={loading}>
+              {loading ? 'Scoring...' : 'Re-score'}
             </button>
           </div>
         </div>
@@ -285,7 +273,7 @@ const UploadPage = () => {
               Remove File
             </button>
             <button onClick={handleRetry} className="btn-primary btn-arrow" disabled={loading}>
-              {loading ? 'Analyzing...' : 'Analyze Video'}
+              {loading ? 'Scoring...' : 'Analyze Metadata'}
             </button>
           </div>
         </div>

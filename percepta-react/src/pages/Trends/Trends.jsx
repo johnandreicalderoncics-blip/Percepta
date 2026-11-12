@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useApiQuery } from '../../hooks/useApiQuery';
 import { fetchLatestTrends, toFriendlyError } from '../../lib/api';
@@ -15,7 +16,8 @@ const TrendSection = ({ title, description, trends }) => (
             <div className="trend-content">
               <span className="trend-value">{trend.value}</span>
               <span className="trend-meta">
-                {trend.status === 'New' ? 'New' : `Rising, TGR +${trend.tgr}%`}
+                {trend.status === 'New' ? 'New' : `Growing, TGR +${trend.tgr.toFixed(1)}`}
+                <span className="trend-count">{trend.count} of 100 sampled posts</span>
               </span>
             </div>
           </li>
@@ -28,12 +30,16 @@ const TrendSection = ({ title, description, trends }) => (
 );
 
 const Trends = () => {
+  const [selectedPlatformId, setSelectedPlatformId] = useState('');
   const { loading: authLoading } = useAuth();
   const {
     data: trendGroups,
     loading,
     error,
   } = useApiQuery(fetchLatestTrends);
+  const platforms = trendGroups?.platforms || [];
+  const selectedPlatform =
+    platforms.find((platform) => platform.id === selectedPlatformId) || platforms[0] || null;
 
   if (authLoading) {
     return <div className="page-loading">Loading...</div>;
@@ -45,7 +51,7 @@ const Trends = () => {
         <div>
           <h1 className="page-title">Trend Monitor</h1>
           <p className="page-subtitle">
-            Currently ranked trends across music, hashtags, and keywords
+            Trends are ranked separately from each platform&apos;s sampled posts; they are not platform-wide estimates.
           </p>
         </div>
       </header>
@@ -62,24 +68,43 @@ const Trends = () => {
         </div>
       )}
 
-      {!loading && !error && trendGroups && (
-        <div className="trends-container">
+      {!loading && !error && trendGroups && selectedPlatform && (
+        <>
+          <section className="trend-platform-toolbar" aria-label="Trend platform selection">
+            <label htmlFor="trend-platform">Platform</label>
+            <select
+              id="trend-platform"
+              value={selectedPlatform.id}
+              onChange={(event) => setSelectedPlatformId(event.target.value)}
+            >
+              {platforms.map((platform) => (
+                <option key={platform.id} value={platform.id}>{platform.name}</option>
+              ))}
+            </select>
+            <span className="trend-run-date">
+              {selectedPlatform.run
+                ? `Latest sample: ${new Date(`${selectedPlatform.run.run_date}T00:00:00`).toLocaleDateString()}`
+                : 'No active trend snapshot'}
+            </span>
+          </section>
+          <div className="trends-container">
           <TrendSection
             title="Music Trends"
-            description="Currently trending audio tracks and sounds"
-            trends={trendGroups.audio}
+            description="Audio tracks and sounds in the latest sample"
+            trends={selectedPlatform.audio}
           />
           <TrendSection
             title="Hashtag Trends"
-            description="Currently trending hashtags"
-            trends={trendGroups.hashtag}
+            description="Hashtags in the latest sample"
+            trends={selectedPlatform.hashtag}
           />
           <TrendSection
             title="Keyword Trends"
-            description="Currently trending caption keywords"
-            trends={trendGroups.keyword}
+            description="Caption keywords in the latest sample"
+            trends={selectedPlatform.keyword}
           />
-        </div>
+          </div>
+        </>
       )}
     </>
   );
