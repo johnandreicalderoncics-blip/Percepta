@@ -4,24 +4,46 @@ import { useApiQuery } from '../../hooks/useApiQuery';
 import { fetchLatestTrends, toFriendlyError } from '../../lib/api';
 import './Trends.css';
 
-const TrendSection = ({ title, description, trends }) => (
+const splitMusicTrendValue = (value) => {
+  const separatorIndex = value.lastIndexOf(' — ');
+  return separatorIndex === -1
+    ? { title: value, artist: '' }
+    : {
+        title: value.slice(0, separatorIndex),
+        artist: value.slice(separatorIndex + 3),
+      };
+};
+
+const TrendSection = ({ title, description, trends, showMusicArtist = false }) => (
   <section className="trends-section">
     <h2 className="section-title">{title}</h2>
     <p className="section-description">{description}</p>
     {trends.length > 0 ? (
       <ol className="trends-list">
-        {trends.map((trend) => (
-          <li key={`${trend.id}-${trend.value}`} className="trend-item">
-            <div className="trend-rank">{trend.id}</div>
-            <div className="trend-content">
-              <span className="trend-value">{trend.value}</span>
-              <span className="trend-meta">
-                {trend.status === 'New' ? 'New' : `Growing, TGR +${trend.tgr.toFixed(1)}`}
-                <span className="trend-count">{trend.count} of 100 sampled posts</span>
-              </span>
-            </div>
-          </li>
-        ))}
+        {trends.map((trend) => {
+          const music = showMusicArtist ? splitMusicTrendValue(trend.value) : null;
+          return (
+            <li key={`${trend.id}-${trend.value}`} className="trend-item">
+              <div className="trend-rank">{trend.id}</div>
+              <div className="trend-content">
+                {music ? (
+                  <div className="trend-labels">
+                    <span className="trend-value">{music.title}</span>
+                    {music.artist && (
+                      <span className="trend-artist">by {music.artist}</span>
+                    )}
+                  </div>
+                ) : (
+                  <span className="trend-value">{trend.value}</span>
+                )}
+                <span className="trend-meta">
+                  {trend.status === 'New' ? 'New' : `Growing, TGR +${trend.tgr.toFixed(1)}`}
+                  <span className="trend-count">{trend.count} of 100 sampled posts</span>
+                </span>
+              </div>
+            </li>
+          );
+        })}
       </ol>
     ) : (
       <p className="trends-empty">No {title.toLowerCase()} available</p>
@@ -92,6 +114,7 @@ const Trends = () => {
             title="Music Trends"
             description="Audio tracks and sounds in the latest sample"
             trends={selectedPlatform.audio}
+            showMusicArtist
           />
           <TrendSection
             title="Hashtag Trends"

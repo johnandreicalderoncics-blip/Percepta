@@ -29,7 +29,7 @@ export const formatTrendPlatforms = (catalog, snapshots, rows) => {
   for (const row of rows) {
     const platformId = platformByRunId.get(row.run_id);
     const platform = platformById.get(platformId);
-    const category = row.category?.name?.toLowerCase();
+    const category = (row.category?.name ?? row.category_name)?.toLowerCase();
     if (
       !platform ||
       row.rank === null ||
@@ -90,8 +90,8 @@ router.get(
     let rows = [];
     if (runIds.length > 0) {
       const { data, error } = await db
-        .from('trend_history')
-        .select('history_id, run_id, value, count, tgr, rank, category:metadata_category(name)')
+        .from('active_trend')
+        .select('history_id, run_id, value, count, tgr, rank, category_name')
         .in('run_id', runIds)
         .not('rank', 'is', null)
         .order('rank', { ascending: true });

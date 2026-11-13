@@ -124,6 +124,8 @@ python -m percepta.daily
 
 The command collects exactly `DAILY_SAMPLE_SIZE` eligible posts per platform, stages normalized metadata, reads the previous UTC day's frequencies, computes the new snapshot, and publishes through a single Supabase transaction. If either platform returns fewer than the configured number of eligible posts or a step fails, that run is marked incomplete/failed; active trends are not replaced. The setting defaults to 100 and can be lowered (no higher than 100) for temporary testing. A full day of history is required for numeric TGR. First-day items are labeled `New`; a prior zero frequency also yields `New` without a percentage.
 
+For an approved same-day refresh, `SupabaseRepository.refresh_daily_snapshot` appends a replacement frequency snapshot without deleting immutable trend history. Active-trend reads use the latest refresh for the latest successful run, and the refreshed frequencies are used as the next day's comparison baseline.
+
 Caption keyword fallback is deterministic and lexical (common stopwords removed, candidate unigrams/bigrams ranked by frequency); it is not a transcript or semantic extraction. Actor-provided `keywords`/`topics` take precedence. PFS uses exact normalized matching for audio and hashtags, and Grok for keyword matches. Grok errors fail scoring rather than being counted as non-matches.
 
 ## Scoring and data rules
@@ -131,7 +133,7 @@ Caption keyword fallback is deterministic and lexical (common stopwords removed,
 - `TGR = ((current relative frequency - previous relative frequency) / (previous relative frequency + 1)) * 100`, using frequencies normalized per 100 posts.
 - Relative frequency is occurrences per 100 sampled posts. No numeric TGR is emitted when there is no prior day or the prior frequency is zero.
 - Existing trends with non-positive TGR are not eligible for active rankings; first-day `New` trends rank before growing trends.
-- The initial five-occurrence trend threshold is configurable through `MIN_TREND_OCCURRENCES` and remains provisional pending pilot validation.
+- The minimum trend occurrence threshold defaults to one and is configurable through `MIN_TREND_OCCURRENCES`.
 - TGR and frequency select active trends; PFS does not weight or reuse TGR.
 - `PFS = matched elements / unique counted video elements * 100`; one audio title, up to five hashtags, and up to five keywords are considered. Elements are deduplicated within their metadata category after normalization. Overall PFS requires at least three elements; category scores use the same formula within each populated category.
 - Raw post metadata is deleted by the atomic publish RPC after the daily snapshot is committed.

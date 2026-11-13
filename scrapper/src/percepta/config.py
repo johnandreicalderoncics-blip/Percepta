@@ -110,7 +110,7 @@ class Settings:
             min_trend_occurrences=_positive_int(
                 "MIN_TREND_OCCURRENCES",
                 env.get("MIN_TREND_OCCURRENCES"),
-                5,
+                1,
             ),
             trends_per_category=trends_per_category,
         )

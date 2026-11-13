@@ -110,7 +110,7 @@ router.post(
     const db = getDb();
     const { data: video, error } = await db
       .from('video')
-      .insert({ user_id: req.user.user_id, filename, caption })
+      .insert({ user_id: req.user.user_id, filename, caption, status: 'uploaded' })
       .select('video_id')
       .single();
     if (error) throw new ApiError(500, `Failed to save video: ${error.message}`);

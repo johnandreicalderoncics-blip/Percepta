@@ -7,13 +7,13 @@ def test_defaults_and_actor_input_from_environment():
     settings = Settings.from_env(
         {
             "APIFY_TIKTOK_INPUT_JSON": '{"resultsLimit": 100}',
-            "MIN_TREND_OCCURRENCES": "5",
+            "MIN_TREND_OCCURRENCES": "1",
         }
     )
 
     assert settings.daily_sample_size == 100
     assert settings.lookback_days == 7
-    assert settings.min_trend_occurrences == 5
+    assert settings.min_trend_occurrences == 1
     assert settings.apify_tiktok_input == {"resultsLimit": 100}
     assert settings.apify_tiktok_actor_id == "clockworks/tiktok-scraper"
     assert settings.apify_instagram_actor_id == "apify/instagram-scraper"

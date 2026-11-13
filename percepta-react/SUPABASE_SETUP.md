@@ -15,9 +15,9 @@ the old setup guide.
 
 ## Trend engine
 
-Follow the [Python service guide](../../scrapper/README.md) to verify migration
+Follow the [Python service guide](../scrapper/README.md) to verify migration
 prerequisites, apply
-[`202610190001_initial_trend_engine.sql`](../../scrapper/supabase/migrations/202610190001_initial_trend_engine.sql),
+[`202610190001_initial_trend_engine.sql`](../scrapper/supabase/migrations/202610190001_initial_trend_engine.sql),
 configure the collector, and run it. Applying the migration requires an
 authorized Supabase database administrator.
 

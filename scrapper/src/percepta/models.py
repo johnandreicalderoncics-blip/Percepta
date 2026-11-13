@@ -40,12 +40,16 @@ class VideoPost:
     audio_title: str | None
     hashtags: tuple[str, ...]
     keywords: tuple[str, ...]
+    audio_artist: str | None = None
 
     def elements(self) -> tuple[MetadataElement, ...]:
         elements: list[MetadataElement] = []
         if self.audio_title:
+            audio_value = self.audio_title
+            if self.audio_artist:
+                audio_value = f"{audio_value} — {self.audio_artist}"
             elements.append(
-                MetadataElement(ElementCategory.AUDIO, self.audio_title)
+                MetadataElement(ElementCategory.AUDIO, audio_value)
             )
         elements.extend(
             MetadataElement(ElementCategory.HASHTAG, value)
@@ -104,6 +108,7 @@ def _published_at(item: Mapping[str, Any]) -> datetime | None:
         "createTimeISO",
         "createdAt",
         "createTime",
+        "uploadedAt",
         "timestamp",
         "date",
         "taken_at",
@@ -151,50 +156,96 @@ def _sequence_strings(value: Any) -> list[str]:
     return result
 
 
-def _audio_title(item: Mapping[str, Any]) -> str | None:
-    for key in ("music", "audio", "sound", "musicMeta", "musicInfo", "audioInfo"):
+def _audio_artist_text(value: Any) -> str | None:
+    if isinstance(value, Mapping):
+        value = _first(
+            value,
+            "name",
+            "artist_name",
+            "artistName",
+            "nickname",
+            "username",
+            "uniqueId",
+        )
+    return _as_text(value)
+
+
+def _audio_fields(item: Mapping[str, Any]) -> tuple[str | None, str | None]:
+    title_keys = (
+        "title",
+        "name",
+        "musicName",
+        "musicTitle",
+        "audioName",
+        "song_name",
+        "songName",
+    )
+    artist_keys = (
+        "artist",
+        "artist_name",
+        "artistName",
+        "author",
+        "author_name",
+        "authorName",
+        "musicAuthor",
+        "musicArtist",
+        "music_author",
+        "creator",
+        "creatorName",
+    )
+    containers = (
+        "music",
+        "audio",
+        "sound",
+        "musicMeta",
+        "musicInfo",
+        "audioInfo",
+        "music_info",
+        "audio_info",
+    )
+    for key in containers:
         music = item.get(key)
         if isinstance(music, Mapping):
-            title = _as_text(
-                _first(
-                    music,
-                    "title",
-                    "name",
-                    "musicName",
-                    "audioName",
-                    "song_name",
-                )
-            )
-            if title:
-                return title
+            title = _as_text(_first(music, *title_keys))
+            artist = _audio_artist_text(_first(music, *artist_keys))
             asset = _first(music, "music_asset_info", "musicAssetInfo")
             if isinstance(asset, Mapping):
-                title = _as_text(
-                    _first(
-                        asset,
-                        "title",
-                        "name",
-                        "musicName",
-                        "audioName",
-                        "song_name",
-                    )
-                )
-                if title:
-                    return title
+                title = title or _as_text(_first(asset, *title_keys))
+                artist = artist or _audio_artist_text(_first(asset, *artist_keys))
+            if title:
+                return title, artist
         elif isinstance(music, str) and music.strip():
-            return music.strip()
-    return _as_text(
+            return music.strip(), None
+    title = _as_text(
         _first(
             item,
             "audioTitle",
             "musicMeta.musicName",
             "musicName",
+            "musicTitle",
             "audioName",
             "soundTitle",
             "music_title",
             "audio_title",
         )
     )
+    artist = _audio_artist_text(
+        _first(
+            item,
+            "artist",
+            "artist_name",
+            "artistName",
+            "author",
+            "author_name",
+            "authorName",
+            "musicAuthor",
+            "musicArtist",
+            "music_author",
+            "audio_artist",
+            "musicInfo.artist_name",
+        )
+    )
+    return title, artist
 
 
 def _dedupe(values: list[str], category: ElementCategory) -> tuple[str, ...]:
@@ -346,13 +397,15 @@ def normalize_post(
         _first(item, "category", "contentCategory", "topic")
     ) or "uncategorized"
 
+    audio_title, audio_artist = _audio_fields(item)
     return VideoPost(
         platform=platform,
         post_id=post_id,
         published_at=published_at,
         caption=caption,
         content_category=normalize_value(category) or "uncategorized",
-        audio_title=_audio_title(item),
+        audio_title=audio_title,
         hashtags=_dedupe(hashtag_values, ElementCategory.HASHTAG)[:5],
         keywords=_dedupe(keyword_values, ElementCategory.KEYWORD)[:5],
+        audio_artist=audio_artist,
     )

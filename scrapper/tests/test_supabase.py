@@ -181,6 +181,56 @@ async def test_repository_uses_existing_schema_rpc_and_additive_staging():
 
 
 @pytest.mark.asyncio
+async def test_repository_refreshes_a_completed_snapshot_with_an_append_only_rpc():
+    requests = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json="refresh-uuid")
+
+    client = httpx.AsyncClient(
+        base_url="https://project.supabase.co/rest/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    repository = SupabaseRepository(repo_settings(), http_client=client)
+
+    refresh_id = await repository.refresh_daily_snapshot(
+        "run-uuid",
+        100,
+        [
+            TrendFrequency(
+                platform=Platform.TIKTOK,
+                category=ElementCategory.HASHTAG,
+                value="#Food",
+                frequency=10,
+                sample_size=100,
+                collected_on=date(2026, 10, 19),
+            )
+        ],
+        [
+            ActiveTrend(
+                platform=Platform.TIKTOK,
+                category=ElementCategory.HASHTAG,
+                value="#Food",
+                frequency=10,
+                relative_frequency=10,
+                growth_rate_percent=None,
+                is_new=True,
+                collected_on=date(2026, 10, 19),
+            )
+        ],
+    )
+
+    assert refresh_id == "refresh-uuid"
+    assert requests[0].url.path.endswith("/rpc/refresh_daily_trend_snapshot")
+    payload = requests[0].read()
+    assert b'"p_run_id":"run-uuid"' in payload
+    assert b'"value":"food"' in payload
+    assert b'"is_new":true' in payload
+    await client.aclose()
+
+
+@pytest.mark.asyncio
 async def test_supabase_rest_errors_are_explicit():
     client = httpx.AsyncClient(
         base_url="https://project.supabase.co/rest/v1",
@@ -264,6 +314,28 @@ def test_smaller_sample_migration_updates_publish_validation():
     assert "public.publish_daily_snapshot(uuid,integer,jsonb,jsonb)" in migration
     assert "p_sample_size is null or p_sample_size < 1 or p_sample_size > 100" in migration
     assert "daily sample size must be between 1 and 100" in migration
+
+
+def test_active_snapshot_refresh_migration_preserves_history():
+    migration = (
+        Path(__file__)
+        .parents[1]
+        .joinpath(
+            "supabase",
+            "migrations",
+            "202611130002_append_only_trend_refresh.sql",
+        )
+        .read_text()
+    )
+
+    assert "create table public.trend_engine_snapshot_refreshes" in migration
+    assert "create table public.trend_engine_snapshot_refresh_rows" in migration
+    assert "create or replace view public.active_trend" in migration
+    assert "create or replace function public.refresh_daily_trend_snapshot" in migration
+    assert "create or replace function public.get_previous_trend_frequencies" in migration
+    assert "delete from public.trend_history" not in migration.lower()
+    assert "update public.trend_history" not in migration.lower()
+    assert "latest_refresh" in migration
 
 
 def test_fit_score_migration_normalizes_persisted_breakdown():

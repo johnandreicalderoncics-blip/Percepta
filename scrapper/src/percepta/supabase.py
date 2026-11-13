@@ -67,6 +67,7 @@ class SupabaseRepository:
                     "caption": post.caption,
                     "content_category": post.content_category,
                     "audio_title": post.audio_title,
+                    "audio_artist": post.audio_artist,
                     "hashtags": list(post.hashtags),
                     "keywords": list(post.keywords),
                 },
@@ -183,6 +184,48 @@ class SupabaseRepository:
                 ],
             },
         )
+
+    async def refresh_daily_snapshot(
+        self,
+        run_id: str,
+        sample_size: int,
+        frequencies: Sequence[TrendFrequency],
+        trends: Sequence[ActiveTrend],
+    ) -> str:
+        result = await self._rpc(
+            "refresh_daily_trend_snapshot",
+            {
+                "p_run_id": run_id,
+                "p_sample_size": sample_size,
+                "p_frequencies": [
+                    {
+                        "platform": item.platform.value,
+                        "category": item.category.value,
+                        "value": normalize_value(item.value, item.category),
+                        "frequency": item.frequency,
+                    }
+                    for item in frequencies
+                ],
+                "p_active_trends": [
+                    {
+                        "platform": item.platform.value,
+                        "category": item.category.value,
+                        "value": normalize_value(item.value, item.category),
+                        "frequency": item.frequency,
+                        "relative_frequency": item.relative_frequency,
+                        "growth_rate_percent": item.growth_rate_percent,
+                        "is_new": item.is_new,
+                        "collected_on": item.collected_on.isoformat(),
+                    }
+                    for item in trends
+                ],
+            },
+        )
+        if not isinstance(result, str) or not result:
+            raise SupabaseError(
+                "refresh_daily_trend_snapshot did not return a refresh ID"
+            )
+        return result
 
     async def fail_run(
         self,

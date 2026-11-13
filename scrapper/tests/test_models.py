@@ -17,7 +17,7 @@ def test_normalize_post_accepts_common_apify_shapes_and_limits_metadata():
             "videoId": "video-1",
             "createTimeISO": "2026-10-18T12:00:00Z",
             "desc": "A caption #Food",
-            "music": {"title": "Original Sound"},
+            "music": {"title": "Original Sound", "artist": "Artist One"},
             "hashtags": ["Food", "#food", "Recipe", "Dinner", "QuickMeal", "Extra"],
             "keywords": ["home cooking", "Dinner", "meal prep", "easy", "recipe", "extra"],
             "category": "Cooking",
@@ -30,6 +30,8 @@ def test_normalize_post_accepts_common_apify_shapes_and_limits_metadata():
     assert post.post_id == "video-1"
     assert post.content_category == "cooking"
     assert post.audio_title == "Original Sound"
+    assert post.audio_artist == "Artist One"
+    assert post.elements()[0].value == "Original Sound — Artist One"
     assert post.hashtags == ("Food", "Recipe", "Dinner", "QuickMeal", "Extra")
     assert post.keywords == ("home cooking", "Dinner", "meal prep", "easy", "recipe")
     assert len(post.elements()) == 11
@@ -78,6 +80,23 @@ def test_normalize_post_handles_epoch_milliseconds_and_caption_hashtags():
     assert recent is not None
     assert recent.hashtags == ("Travel",)
     assert recent.audio_title == "Road Trip"
+    assert recent.audio_artist is None
+
+
+def test_normalize_post_accepts_tiktok_actor_uploaded_at_timestamp():
+    uploaded_at = int(datetime(2026, 10, 18, 12, tzinfo=UTC).timestamp())
+    post = normalize_post(
+        {
+            "id": "tiktok-uploaded-at",
+            "uploadedAt": uploaded_at,
+            "hashtags": ["trend"],
+        },
+        Platform.TIKTOK,
+        now=NOW,
+    )
+
+    assert post is not None
+    assert post.published_at == datetime(2026, 10, 18, 12, tzinfo=UTC)
 
 
 def test_instagram_actor_reel_shape_extracts_music_info_title():
@@ -97,6 +116,7 @@ def test_instagram_actor_reel_shape_extracts_music_info_title():
 
     assert post is not None
     assert post.audio_title == "Original audio"
+    assert post.audio_artist == "Creator"
     assert post.hashtags == ("travel",)
     assert post.keywords
 
@@ -108,6 +128,7 @@ def test_instagram_search_actor_output_shape_normalizes_audio_and_shortcode():
             "taken_at": "2026-10-18T12:00:00Z",
             "caption": "A recent reel #travel",
             "audio_title": "Original audio",
+            "audio_artist": "Artist Two",
             "hashtags": ["travel"],
         },
         Platform.INSTAGRAM_REELS,
@@ -118,7 +139,26 @@ def test_instagram_search_actor_output_shape_normalizes_audio_and_shortcode():
     assert post.post_id == "reel-shortcode"
     assert post.published_at == datetime(2026, 10, 18, 12, tzinfo=UTC)
     assert post.audio_title == "Original audio"
+    assert post.audio_artist == "Artist Two"
     assert post.hashtags == ("travel",)
+
+
+def test_actor_music_title_and_artist_fields_are_normalized():
+    post = normalize_post(
+        {
+            "id": "instagram-music-1",
+            "timestamp": "2026-10-18T12:00:00Z",
+            "musicTitle": "Sample Track",
+            "musicArtist": "Sample Artist",
+        },
+        Platform.INSTAGRAM_REELS,
+        now=NOW,
+    )
+
+    assert post is not None
+    assert post.audio_title == "Sample Track"
+    assert post.audio_artist == "Sample Artist"
+    assert post.elements()[0].value == "Sample Track — Sample Artist"
 
 
 def test_element_normalization_is_casefolded_and_category_aware():

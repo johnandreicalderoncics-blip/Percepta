@@ -16,7 +16,7 @@ does not need Supabase environment variables.
    and server-only service-role key.
 2. Follow [the Supabase setup guide](./SUPABASE_SETUP.md) to check the database
    prerequisites and apply the additive trend-engine migration.
-3. Configure the Python service using [`../../scrapper/README.md`](../../scrapper/README.md).
+3. Configure the Python service using [`../scrapper/README.md`](../scrapper/README.md).
    Set the same scorer key in the Python and Express environments.
 
 ## Start locally
@@ -40,7 +40,7 @@ npm run dev
 Start the Python scoring API in another terminal:
 
 ```powershell
-cd ..\scrapper
+cd scrapper
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -e ".[dev]"
