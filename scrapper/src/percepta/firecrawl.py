@@ -19,6 +19,41 @@ class FirecrawlError(RuntimeError):
 _TIKTOK_VIDEO_ID = re.compile(r"/video/(\d+)")
 _INSTAGRAM_POST_ID = re.compile(r"/(?:p|reel|reels)/([A-Za-z0-9_-]+)")
 
+# Instagram shortcode alphabet (base64url variant used by Instagram)
+_IG_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+# Instagram's custom epoch offset in milliseconds (2011-01-01T00:00:00Z approx)
+_IG_EPOCH_MS = 1_314_220_021_721
+
+
+def _timestamp_from_instagram_shortcode(shortcode: str) -> datetime | None:
+    """Decode the creation timestamp embedded in an Instagram shortcode.
+
+    Instagram media IDs encode a millisecond timestamp in the upper bits.
+    The shortcode is a base64url representation of that numeric media ID,
+    so the timestamp can be recovered without any API call.
+    """
+    try:
+        n = 0
+        for ch in shortcode:
+            n = n * 64 + _IG_ALPHABET.index(ch)
+        ts_ms = (n >> 23) + _IG_EPOCH_MS
+        return datetime.fromtimestamp(ts_ms / 1000, UTC)
+    except (ValueError, OSError, OverflowError):
+        return None
+
+
+def _timestamp_from_tiktok_id(video_id: str) -> datetime | None:
+    """Decode the creation timestamp from a TikTok Snowflake video ID.
+
+    TikTok video IDs follow the Snowflake format: the top 32 bits are
+    Unix seconds, so right-shifting by 32 gives the creation time.
+    """
+    try:
+        ts = int(video_id) >> 32
+        return datetime.fromtimestamp(ts, UTC)
+    except (ValueError, OSError, OverflowError):
+        return None
+
 
 class FirecrawlClient:
     def __init__(
@@ -117,8 +152,14 @@ class FirecrawlClient:
         if match is None:
             return {}
 
+        post_id = match.group(1)
+
         metadata = result.get("metadata")
         metadata = metadata if isinstance(metadata, Mapping) else {}
+
+        # Prefer an explicit publish date from the response metadata.
+        # TikTok and Instagram rarely include one in Firecrawl results, so fall
+        # back to decoding the timestamp that is embedded in every post ID.
         published = next(
             (
                 result.get(key) or metadata.get(key)
@@ -134,6 +175,14 @@ class FirecrawlClient:
             ),
             None,
         )
+        if published is None:
+            if platform == Platform.TIKTOK:
+                decoded = _timestamp_from_tiktok_id(post_id)
+            else:
+                decoded = _timestamp_from_instagram_shortcode(post_id)
+            if decoded is not None:
+                published = decoded.isoformat()
+
         description = result.get("description")
         title = result.get("title")
         caption = " ".join(
@@ -142,7 +191,7 @@ class FirecrawlClient:
             if isinstance(value, str) and value.strip()
         )
         return {
-            "id": match.group(1),
+            "id": post_id,
             "publishedAt": published,
             "caption": caption,
             "description": result.get("markdown") or caption,

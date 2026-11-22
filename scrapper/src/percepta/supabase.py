@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import uuid
+from collections import defaultdict
 from datetime import UTC, date, datetime
 from typing import Any, Mapping, Sequence
 from urllib.parse import quote
@@ -147,6 +149,133 @@ class SupabaseRepository:
                     "Active trend response has invalid trend data"
                 ) from exc
         return tuple(trends)
+
+    async def latest_successful_run_id(self, platform: Platform) -> str | None:
+        """Return the run_id of the most recent successful collection run."""
+        platform_names = {
+            Platform.TIKTOK: "TikTok",
+            Platform.INSTAGRAM_REELS: "Instagram Reels",
+        }
+        name = platform_names.get(platform)
+        if not name:
+            return None
+        plat_response = await self._request(
+            "GET",
+            "/platform",
+            params={
+                "name": f"ilike.{name}",
+                "select": "platform_id",
+                "limit": "1",
+            },
+        )
+        plat_rows = plat_response.json()
+        if not isinstance(plat_rows, list) or not plat_rows:
+            return None
+        platform_id = plat_rows[0]["platform_id"]
+        run_response = await self._request(
+            "GET",
+            "/collection_run",
+            params={
+                "platform_id": f"eq.{platform_id}",
+                "status": "eq.successful",
+                "select": "run_id",
+                "order": "run_date.desc,run_id.desc",
+                "limit": "1",
+            },
+        )
+        run_rows = run_response.json()
+        if not isinstance(run_rows, list) or not run_rows:
+            return None
+        return str(run_rows[0]["run_id"])
+
+    async def save_match_results(
+        self,
+        evaluation_id: str,
+        video_id: str,
+        platform: Platform,
+    ) -> int:
+        """Insert match_result rows linking video elements to trend history."""
+        run_id = await self.latest_successful_run_id(platform)
+        if not run_id:
+            return 0
+
+        ve_response = await self._request(
+            "GET",
+            "/video_element",
+            params={
+                "video_id": f"eq.{video_id}",
+                "select": "element_id,category_id,value",
+            },
+        )
+        video_elements = ve_response.json()
+        if not isinstance(video_elements, list) or not video_elements:
+            return 0
+
+        at_response = await self._request(
+            "GET",
+            "/active_trend",
+            params={
+                "run_id": f"eq.{run_id}",
+                "select": "history_id,category_id,value",
+            },
+        )
+        active_trends = at_response.json()
+        if not isinstance(active_trends, list):
+            active_trends = []
+
+        cat_response = await self._request(
+            "GET",
+            "/metadata_category",
+            params={"select": "category_id,name"},
+        )
+        category_names: dict[str, str] = {}
+        for row in cat_response.json():
+            category_names[row["category_id"]] = row["name"].lower()
+
+        trends_by_category: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        for trend in active_trends:
+            trends_by_category[trend["category_id"]].append(trend)
+
+        match_rows: list[dict[str, Any]] = []
+        for ve in video_elements:
+            cat_id = ve["category_id"]
+            cat_name = category_names.get(cat_id, "")
+            try:
+                category = ElementCategory(cat_name)
+            except ValueError:
+                category = None
+            ve_value = (
+                normalize_value(ve["value"], category)
+                if category
+                else ve["value"].strip().casefold()
+            )
+            matched_history_id: str | None = None
+            for trend in trends_by_category.get(cat_id, []):
+                trend_value = (
+                    normalize_value(trend["value"], category)
+                    if category
+                    else trend["value"].strip().casefold()
+                )
+                if ve_value == trend_value:
+                    matched_history_id = str(trend["history_id"])
+                    break
+            match_rows.append(
+                {
+                    "match_id": str(uuid.uuid4()),
+                    "evaluation_id": evaluation_id,
+                    "element_id": ve["element_id"],
+                    "matched_history_id": matched_history_id,
+                }
+            )
+
+        if match_rows:
+            await self._request(
+                "POST",
+                "/match_result",
+                json=match_rows,
+                headers={"Prefer": "return=minimal"},
+            )
+        return len(match_rows)
 
     async def publish_snapshot(
         self,

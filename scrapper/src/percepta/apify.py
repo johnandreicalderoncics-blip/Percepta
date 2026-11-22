@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, Mapping, Sequence
 from urllib.parse import quote
 
@@ -61,11 +61,39 @@ class ApifyClient:
         headers = {"Authorization": f"Bearer {token}"}
         encoded_actor_id = quote(actor_id, safe="")
 
+        # memo23/instagram-reels-search-scraper takes queries + date range.
+        # apify/instagram-scraper takes directUrls.
+        # Detected by whether the list contains URLs or bare hashtag names.
+        if isinstance(actor_input, (list, tuple)):
+            results_limit = getattr(self.settings, "apify_instagram_results_limit", 20)
+            now_dt = now or datetime.now(UTC)
+            cutoff_date = (now_dt - timedelta(days=self.settings.lookback_days)).date()
+            first = actor_input[0] if actor_input else ""
+            if first.startswith("http"):
+                run_input = {
+                    "directUrls": list(actor_input),
+                    "resultsType": "reels",
+                    "resultsLimit": results_limit,
+                    "addParentData": False,
+                }
+            else:
+                run_input = {
+                    "hashtags": list(actor_input),
+                    "resultsType": "recent",
+                    "recentPeriod": "week",
+                    "contentType": "reels",
+                    "maxResultsPerHashtag": results_limit,
+                    "postedAfter": cutoff_date.isoformat(),
+                    "includeDetails": True,
+                }
+        else:
+            run_input = actor_input
+
         response = await self._client.post(
             f"/acts/{encoded_actor_id}/runs",
             params={"waitForFinish": "0"},
             headers=headers,
-            json=actor_input,
+            json=run_input,
         )
         response.raise_for_status()
         run = response.json().get("data")

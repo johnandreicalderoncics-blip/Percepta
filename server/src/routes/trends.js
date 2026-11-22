@@ -74,7 +74,7 @@ router.get(
     const snapshots = await Promise.all(supported.map(async (platform) => {
       const { data: runs, error: runError } = await db
         .from('collection_run')
-        .select('run_id, run_date')
+        .select('run_id, run_date, sample_size')
         .eq('platform_id', platform.platform_id)
         .eq('status', 'successful')
         .order('run_date', { ascending: false })

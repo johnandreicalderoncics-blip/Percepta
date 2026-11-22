@@ -1,15 +1,23 @@
 from __future__ import annotations
 
 import json
+import logging
 from typing import Any, Mapping, Sequence
 
 import httpx
 
 from percepta.config import Settings
+from percepta.models import normalize_value
+
+logger = logging.getLogger("percepta.grok")
 
 
 class GrokError(RuntimeError):
     """Raised when Grok cannot provide a valid keyword-match judgment."""
+
+
+class _GrokNetworkError(GrokError):
+    """Internal: raised only for transient HTTP/network failures, enabling fallback."""
 
 
 class GrokKeywordMatcher:
@@ -35,6 +43,18 @@ class GrokKeywordMatcher:
     ) -> bool:
         if not active_trends:
             return False
+
+        # Fall back to exact match only on transient network errors.
+        # Validation/parsing errors (bad response content) are propagated as-is.
+        try:
+            return await self._matches_any_grok(keyword, active_trends)
+        except _GrokNetworkError as exc:
+            logger.warning("Grok keyword matching failed, falling back to exact match: %s", exc)
+            return self._matches_any_exact(keyword, active_trends)
+
+    async def _matches_any_grok(
+        self, keyword: str, active_trends: Sequence[str]
+    ) -> bool:
         api_key = self.settings.require_xai()
         try:
             response = await self._client.post(
@@ -75,7 +95,7 @@ class GrokKeywordMatcher:
         except (KeyError, IndexError, TypeError, ValueError) as exc:
             raise GrokError("Grok response is missing a valid message") from exc
         except httpx.HTTPError as exc:
-            raise GrokError(f"Grok request failed: {exc}") from exc
+            raise _GrokNetworkError(f"Grok request failed: {exc}") from exc
         if not isinstance(content, str):
             raise GrokError("Grok returned a non-text keyword judgment")
         try:
@@ -97,3 +117,9 @@ class GrokKeywordMatcher:
         ):
             raise GrokError("Grok returned invalid matching trend indices")
         return bool(indices)
+
+    def _matches_any_exact(self, keyword: str, active_trends: Sequence[str]) -> bool:
+        """Fallback: exact normalized string matching."""
+        norm_keyword = normalize_value(keyword)
+        norm_trends = [normalize_value(t) for t in active_trends]
+        return norm_keyword in norm_trends

@@ -30,16 +30,17 @@ class Settings:
     apify_tiktok_actor_id: str | None
     apify_instagram_actor_id: str | None
     apify_tiktok_input: dict[str, object]
-    apify_instagram_input: dict[str, object]
-    firecrawl_api_key: str | None
-    firecrawl_tiktok_query: str | None
-    firecrawl_instagram_query: str | None
+    # Instagram actor (apify/instagram-scraper) takes a list of explore URLs
+    # rather than a free-form JSON object.
+    apify_instagram_urls: tuple[str, ...]
+    apify_instagram_results_limit: int
     supabase_url: str | None
     supabase_service_role_key: str | None
     percepta_api_key: str | None
     xai_api_key: str | None
     xai_base_url: str
     xai_model: str
+    recommendation_model: str
     daily_sample_size: int
     lookback_days: int
     min_trend_occurrences: int
@@ -65,6 +66,19 @@ class Settings:
                 raise SettingsError(f"{name} must contain a JSON object")
             return value
 
+        def instagram_urls(name: str) -> tuple[str, ...]:
+            """Parse a JSON array of Instagram explore URLs from an env var."""
+            raw = env.get(name)
+            if not raw:
+                return ()
+            try:
+                value = json.loads(raw)
+            except json.JSONDecodeError as exc:
+                raise SettingsError(f"{name} must contain a JSON array of URLs") from exc
+            if not isinstance(value, list) or not all(isinstance(u, str) for u in value):
+                raise SettingsError(f"{name} must contain a JSON array of URL strings")
+            return tuple(value)
+
         daily_sample_size = _positive_int(
             "DAILY_SAMPLE_SIZE", env.get("DAILY_SAMPLE_SIZE"), 100
         )
@@ -87,24 +101,25 @@ class Settings:
         return cls(
             apify_api_token=env.get("APIFY_API_TOKEN") or None,
             apify_tiktok_actor_id=env.get(
-                "APIFY_TIKTOK_ACTOR_ID", "clockworks/tiktok-scraper"
-            )
-            or None,
+                "APIFY_TIKTOK_ACTOR_ID", "kaitoeasyapi/tiktok-search-scraper"
+            ) or None,
             apify_instagram_actor_id=env.get(
                 "APIFY_INSTAGRAM_ACTOR_ID", "apify/instagram-scraper"
-            )
-            or None,
+            ) or None,
             apify_tiktok_input=actor_input("APIFY_TIKTOK_INPUT_JSON"),
-            apify_instagram_input=actor_input("APIFY_INSTAGRAM_INPUT_JSON"),
-            firecrawl_api_key=env.get("FIRECRAWL_API_KEY") or None,
-            firecrawl_tiktok_query=env.get("FIRECRAWL_TIKTOK_QUERY") or None,
-            firecrawl_instagram_query=env.get("FIRECRAWL_INSTAGRAM_QUERY") or None,
+            apify_instagram_urls=instagram_urls("APIFY_INSTAGRAM_URLS_JSON"),
+            apify_instagram_results_limit=_positive_int(
+                "APIFY_INSTAGRAM_RESULTS_LIMIT",
+                env.get("APIFY_INSTAGRAM_RESULTS_LIMIT"),
+                40,
+            ),
             supabase_url=(env.get("SUPABASE_URL") or "").rstrip("/") or None,
             supabase_service_role_key=env.get("SUPABASE_SERVICE_ROLE_KEY") or None,
             percepta_api_key=percepta_api_key,
             xai_api_key=env.get("XAI_API_KEY") or None,
             xai_base_url=env.get("XAI_BASE_URL", "https://api.x.ai/v1").rstrip("/"),
             xai_model=env.get("XAI_MODEL", "grok-3-mini"),
+            recommendation_model=env.get("RECOMMENDATION_MODEL", "grok-3-mini"),
             daily_sample_size=daily_sample_size,
             lookback_days=lookback_days,
             min_trend_occurrences=_positive_int(
@@ -115,7 +130,7 @@ class Settings:
             trends_per_category=trends_per_category,
         )
 
-    def require_apify(self, platform: str) -> tuple[str, str, dict[str, object]]:
+    def require_apify(self, platform: str) -> tuple[str, str, dict[str, object] | tuple[str, ...]]:
         actor_id = {
             "tiktok": self.apify_tiktok_actor_id,
             "instagram_reels": self.apify_instagram_actor_id,
@@ -124,17 +139,20 @@ class Settings:
             raise SettingsError("APIFY_API_TOKEN is required for collection")
         if not actor_id:
             raise SettingsError(f"An Apify actor ID is required for {platform}")
-        actor_input = (
-            self.apify_tiktok_input
-            if platform == "tiktok"
-            else self.apify_instagram_input
-        )
-        if not actor_input:
-            raise SettingsError(
-                f"Configure actor discovery seeds and limits in "
-                f"APIFY_{'TIKTOK' if platform == 'tiktok' else 'INSTAGRAM'}_INPUT_JSON"
-            )
-        return self.apify_api_token, actor_id, actor_input
+        if platform == "tiktok":
+            actor_input = self.apify_tiktok_input
+            if not actor_input:
+                raise SettingsError(
+                    "Configure actor discovery seeds and limits in APIFY_TIKTOK_INPUT_JSON"
+                )
+            return self.apify_api_token, actor_id, actor_input
+        else:
+            # Instagram uses a list of explore URLs
+            if not self.apify_instagram_urls:
+                raise SettingsError(
+                    "Configure Instagram explore URLs in APIFY_INSTAGRAM_URLS_JSON"
+                )
+            return self.apify_api_token, actor_id, self.apify_instagram_urls
 
     def require_supabase(self) -> tuple[str, str]:
         if not self.supabase_url or not self.supabase_service_role_key:
@@ -143,21 +161,12 @@ class Settings:
             )
         return self.supabase_url, self.supabase_service_role_key
 
-    def require_firecrawl(self, platform: str) -> tuple[str, str]:
-        if not self.firecrawl_api_key:
-            raise SettingsError("FIRECRAWL_API_KEY is required for fallback collection")
-        query = {
-            "tiktok": self.firecrawl_tiktok_query,
-            "instagram_reels": self.firecrawl_instagram_query,
-        }.get(platform)
-        if not query:
-            raise SettingsError(
-                f"FIRECRAWL_{'TIKTOK' if platform == 'tiktok' else 'INSTAGRAM'}_QUERY "
-                "is required for fallback collection"
-            )
-        return self.firecrawl_api_key, query
-
     def require_xai(self) -> str:
         if not self.xai_api_key:
             raise SettingsError("XAI_API_KEY is required for Grok analysis")
         return self.xai_api_key
+
+    def require_recommendation_llm(self) -> tuple[str, str]:
+        if not self.xai_api_key:
+            raise SettingsError("XAI_API_KEY is required for recommendations")
+        return self.xai_base_url, self.recommendation_model

@@ -14,7 +14,7 @@ const splitMusicTrendValue = (value) => {
       };
 };
 
-const TrendSection = ({ title, description, trends, showMusicArtist = false }) => (
+const TrendSection = ({ title, description, trends, sampleSize, showMusicArtist = false }) => (
   <section className="trends-section">
     <h2 className="section-title">{title}</h2>
     <p className="section-description">{description}</p>
@@ -38,7 +38,7 @@ const TrendSection = ({ title, description, trends, showMusicArtist = false }) =
                 )}
                 <span className="trend-meta">
                   {trend.status === 'New' ? 'New' : `Growing, TGR +${trend.tgr.toFixed(1)}`}
-                  <span className="trend-count">{trend.count} of 100 sampled posts</span>
+                  <span className="trend-count">{trend.count} of {sampleSize} sampled posts</span>
                 </span>
               </div>
             </li>
@@ -114,17 +114,20 @@ const Trends = () => {
             title="Music Trends"
             description="Audio tracks and sounds in the latest sample"
             trends={selectedPlatform.audio}
+            sampleSize={selectedPlatform.run?.sample_size ?? '?'}
             showMusicArtist
           />
           <TrendSection
             title="Hashtag Trends"
             description="Hashtags in the latest sample"
             trends={selectedPlatform.hashtag}
+            sampleSize={selectedPlatform.run?.sample_size ?? '?'}
           />
           <TrendSection
             title="Keyword Trends"
             description="Caption keywords in the latest sample"
             trends={selectedPlatform.keyword}
+            sampleSize={selectedPlatform.run?.sample_size ?? '?'}
           />
           </div>
         </>

@@ -107,6 +107,7 @@ def _published_at(item: Mapping[str, Any]) -> datetime | None:
         "publishedAt",
         "createTimeISO",
         "createdAt",
+        "created_at",
         "createTime",
         "uploadedAt",
         "timestamp",
@@ -235,6 +236,7 @@ def _audio_fields(item: Mapping[str, Any]) -> tuple[str | None, str | None]:
             "artist",
             "artist_name",
             "artistName",
+            "audioArtist",
             "author",
             "author_name",
             "authorName",
@@ -382,7 +384,7 @@ def normalize_post(
         return None
 
     caption = _as_text(
-        _first(item, "caption", "text", "description", "desc")
+        _first(item, "caption", "text", "description", "desc", "title")
     ) or ""
     hashtag_values = _sequence_strings(_first(item, "hashtags", "hashTags", "tags"))
     if not hashtag_values:

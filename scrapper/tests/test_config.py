@@ -15,8 +15,10 @@ def test_defaults_and_actor_input_from_environment():
     assert settings.lookback_days == 7
     assert settings.min_trend_occurrences == 1
     assert settings.apify_tiktok_input == {"resultsLimit": 100}
-    assert settings.apify_tiktok_actor_id == "clockworks/tiktok-scraper"
+    assert settings.apify_tiktok_actor_id == "kaitoeasyapi/tiktok-search-scraper"
     assert settings.apify_instagram_actor_id == "apify/instagram-scraper"
+    assert settings.apify_instagram_urls == ()
+    assert settings.apify_instagram_results_limit == 40
 
 
 def test_invalid_actor_input_is_reported():

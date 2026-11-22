@@ -12,6 +12,7 @@ from percepta.config import Settings, SettingsError
 from percepta.engine import score_platform_fit
 from percepta.grok import GrokError, GrokKeywordMatcher
 from percepta.models import Platform, normalize_post
+from percepta.recommendations import RecommendationError, generate_recommendations, save_recommendation
 from percepta.supabase import SupabaseError, SupabaseRepository
 
 
@@ -104,6 +105,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await repository.save_fit_score(
                 str(request.video_id), score, scored_at=now
             )
+
+            # Generate and save recommendations (non-blocking, fire-and-forget)
+            import asyncio
+            asyncio.create_task(_generate_and_save_recommendations(
+                video_id=str(request.video_id),
+                platform=request.platform,
+                fit_score=score,
+                video_metadata={
+                    "caption": request.caption,
+                    "audio_title": request.audio_title,
+                    "hashtags": request.hashtags,
+                    "keywords": request.keywords,
+                    "content_category": request.content_category,
+                },
+                settings=configured,
+            ))
+
             return {
                 "platform": score.platform.value,
                 "video_id": str(request.video_id),
@@ -131,6 +149,42 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 await repository.aclose()
 
     return app
+
+
+async def _generate_and_save_recommendations(
+    video_id: str,
+    platform: Platform,
+    fit_score: PlatformFitScore,
+    video_metadata: dict[str, object],
+    settings: Settings,
+) -> None:
+    """Background task to generate and save recommendations."""
+    try:
+        result = await generate_recommendations(
+            video_id=video_id,
+            platform=platform,
+            fit_score=fit_score,
+            video_metadata=video_metadata,
+            settings=settings,
+        )
+        await save_recommendation(
+            result=result,
+            video_id=video_id,
+            platform=platform,
+            fit_score=fit_score,
+            settings=settings,
+        )
+    except RecommendationError as exc:
+        # Log but don't fail the main request
+        import logging
+        logging.getLogger("percepta.api").warning(
+            "Recommendation generation failed for video %s: %s", video_id, exc
+        )
+    except Exception as exc:  # noqa: BLE001
+        import logging
+        logging.getLogger("percepta.api").exception(
+            "Unexpected error generating recommendations for video %s", video_id
+        )
 
 
 app = create_app()
