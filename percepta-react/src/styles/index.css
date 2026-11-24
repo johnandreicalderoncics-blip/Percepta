@@ -374,3 +374,28 @@ button svg, .btn svg, .admin-quick-action svg { width: 16px; height: 16px; flex:
 .admin-quick-action, .btn-primary, .btn-secondary { white-space: nowrap; }
 .segmented { justify-self: start; }
 .status-filters .pill { min-height: 30px; padding: 2px 12px; }
+
+.trends-admin { display: grid; gap: 16px; }
+.trends-toolbar { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; justify-content: space-between; }
+.trends-toolbar-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.trend-columns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.trend-col { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; }
+.trend-col-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+.trend-col-head h3 { font-size: 16px; }
+.trend-col .empty-state { margin: 14px; }
+.trend-table { font-size: 13.5px; table-layout: fixed; }
+.trend-table th { padding: 8px 10px; }
+.trend-table td { padding: 8px 10px; }
+.trend-table th:nth-child(1) { width: 36px; }
+.trend-table th:nth-child(3) { width: 64px; }
+.trend-table th:nth-child(4) { width: 84px; }
+.trend-table .rank { color: var(--ink-3); }
+.trend-table .value { font-weight: 600; overflow-wrap: anywhere; }
+.trend-table .pill { font-size: 10px; padding: 0 6px; }
+.share { display: flex; align-items: center; gap: 6px; }
+.share-bar { flex: 1; height: 6px; background: var(--paper-2); border-radius: 99px; overflow: hidden; }
+.share-bar i { display: block; height: 100%; background: var(--accent); }
+.share .mono { font-size: 11px; color: var(--ink-3); width: 28px; text-align: right; }
+@media (max-width: 1100px) { .trend-columns { grid-template-columns: 1fr; } }
+@media (max-width: 820px) { .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .stat-value { font-size: 24px; } .stat-value-sm { font-size: 16px; } }
+.history-entry-content { min-width: 0; flex: 1 1 220px; } .history-entry summary::-webkit-details-marker { display: none; }

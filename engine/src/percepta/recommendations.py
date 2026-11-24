@@ -249,6 +249,10 @@ async def save_recommendation(
     try:
         if trend_run_id is None:
             trend_run_id = await repo.latest_successful_run_id(platform)
+        if trend_run_id is None:
+            raise RecommendationError(
+                f"No successful trend collection run found for {platform.value}"
+            )
 
         headers = {
             "apikey": settings.supabase_service_role_key,
@@ -288,17 +292,21 @@ async def save_recommendation(
 
 
         if result.items:
-            items_data = [
-                {
+            seen: set[str] = set()
+            items_data = []
+            for item in result.items:
+                if not item.history_id or item.history_id in seen:
+                    continue
+                seen.add(item.history_id)
+                items_data.append({
                     "item_id": item.item_id,
                     "recommendation_id": result.recommendation_id,
                     "history_id": item.history_id,
                     "replaces_element_id": item.replaces_element_id,
-                }
-                for item in result.items
-            ]
-            r = await repo._client.post("/recommendation_item", headers=headers, json=items_data)
-            r.raise_for_status()
+                })
+            if items_data:
+                r = await repo._client.post("/recommendation_item", headers=headers, json=items_data)
+                r.raise_for_status()
 
         logger.info(
             "Saved recommendation for video %s (eval=%s, rec=%s)",
@@ -306,6 +314,17 @@ async def save_recommendation(
             result.evaluation_id[:8],
             result.recommendation_id[:8],
         )
+    except httpx.HTTPStatusError as exc:
+        table = exc.request.url.path.rsplit("/", 1)[-1]
+        try:
+            detail = exc.response.json()
+            reason = detail.get("message") or detail
+            hint = detail.get("details") or detail.get("hint") or ""
+        except ValueError:
+            reason, hint = exc.response.text[:300], ""
+        raise RecommendationError(
+            f"Supabase rejected the {table} row ({exc.response.status_code}): {reason} {hint}".strip()
+        ) from exc
     except httpx.HTTPError as exc:
         raise RecommendationError(f"Failed to save recommendation: {exc}") from exc
     finally:

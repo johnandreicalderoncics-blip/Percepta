@@ -178,6 +178,7 @@ class SupabaseRepository:
                 rank=row.get("rank"),
             )
             for row in rows
+            if row.get("history_id") and row.get("category_name") and row.get("value") is not None
         ]
 
     async def latest_successful_run_id(self, platform: Platform) -> str | None:
@@ -191,16 +192,19 @@ class SupabaseRepository:
         plat_response = await self._request(
             "GET",
             "/platform",
-            params={
-                "name": f"ilike.{name}",
-                "select": "platform_id",
-                "limit": "1",
-            },
+            params={"select": "platform_id,name"},
         )
         plat_rows = plat_response.json()
-        if not isinstance(plat_rows, list) or not plat_rows:
+        if not isinstance(plat_rows, list):
             return None
-        platform_id = plat_rows[0]["platform_id"]
+        matches = [
+            row["platform_id"]
+            for row in plat_rows
+            if str(row.get("name", "")).strip().casefold() == name.casefold()
+        ]
+        if not matches:
+            return None
+        platform_id = matches[0]
         run_response = await self._request(
             "GET",
             "/collection_run",

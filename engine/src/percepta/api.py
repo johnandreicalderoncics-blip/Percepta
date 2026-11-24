@@ -184,8 +184,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             )
 
 
-            import asyncio
-            asyncio.create_task(_generate_and_save_recommendations(
+            recommendation, recommendation_error = await _recommend(
                 video_id=str(request.video_id),
                 platform=request.platform,
                 fit_score=score,
@@ -199,7 +198,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     "onscreen_text": request.onscreen_text[:2000],
                 },
                 settings=configured,
-            ))
+            )
 
             return {
                 "platform": score.platform.value,
@@ -216,6 +215,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     }
                     for item in score.category_scores
                 ],
+                "recommendation": recommendation,
+                "recommendation_error": recommendation_error,
             }
         except SettingsError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
@@ -230,13 +231,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     return app
 
 
-async def _generate_and_save_recommendations(
+async def _recommend(
     video_id: str,
     platform: Platform,
     fit_score: PlatformFitScore,
     video_metadata: dict[str, object],
     settings: Settings,
-) -> None:
+) -> tuple[dict[str, object] | None, str | None]:
+    logger = logging.getLogger("percepta.api")
     try:
         result = await generate_recommendations(
             video_id=video_id,
@@ -252,17 +254,15 @@ async def _generate_and_save_recommendations(
             fit_score=fit_score,
             settings=settings,
         )
-    except RecommendationError as exc:
-
-        import logging
-        logging.getLogger("percepta.api").warning(
-            "Recommendation generation failed for video %s: %s", video_id, exc
-        )
     except Exception as exc:
-        import logging
-        logging.getLogger("percepta.api").exception(
-            "Unexpected error generating recommendations for video %s", video_id
-        )
+        logger.exception("Recommendations failed for video %s", video_id)
+        return None, str(exc)[:300] or exc.__class__.__name__
+    return {
+        "suggested_title": result.suggested_title,
+        "suggested_caption": result.suggested_caption,
+        "feedback_text": result.feedback_text,
+        "items": [{"category": item.category, "value": item.value} for item in result.items],
+    }, None
 
 
 app = create_app()

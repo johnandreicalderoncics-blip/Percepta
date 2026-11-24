@@ -67,7 +67,6 @@ const AdminOverview = ({ mode = 'overview' }) => {
       if (a.status !== 'pending' && b.status === 'pending') return 1;
       return a.email.localeCompare(b.email);
     });
-  const trendPlatforms = trendsQuery.data?.platforms || [];
   const run = trendsQuery.data?.run || null;
   const trendTotal = trendsQuery.data
     ? trendsQuery.data.counts.audio +
@@ -77,7 +76,6 @@ const AdminOverview = ({ mode = 'overview' }) => {
 
   const showOverview = mode === 'overview';
   const showUsers = mode === 'users';
-  const showTrends = mode === 'trends';
 
   const pageError = mutationError
     ? toFriendlyError(mutationError)
@@ -203,7 +201,6 @@ const AdminOverview = ({ mode = 'overview' }) => {
 
   if (
     (showUsers && usersQuery.loading && !usersQuery.data) ||
-    (showTrends && trendsQuery.loading && !trendsQuery.data) ||
     (showOverview && (usersQuery.loading || trendsQuery.loading) && (!usersQuery.data || !trendsQuery.data))
   ) {
     return (
@@ -287,50 +284,7 @@ const AdminOverview = ({ mode = 'overview' }) => {
       )}
 
       <div className="admin-content">
-        {showTrends && (
-          <section className="admin-section trend-management" id="trend-database">
-          <div className="admin-section-heading">
-            <div>
-              <h2 className="section-title">Trend Database Management</h2>
-              <p className="section-description">
-                Maintain the daily top ten audio, hashtag, and keyword trends for each platform.
-              </p>
-            </div>
-          </div>
-          <div className="trend-status-grid">
-            <div>
-              <span>Collection schedule</span>
-              <strong>Daily, 00:00 PHT (when Supabase Cron is configured)</strong>
-            </div>
-            <div>
-              <span>Active records</span>
-              <strong>{trendTotal === null ? '—' : String(trendTotal)}</strong>
-            </div>
-            <div>
-              <span>Last refresh</span>
-              <strong>
-                {run
-                  ? formatDate(run.run_date)
-                  : trendsQuery.error
-                    ? 'Unavailable'
-                    : 'No runs recorded'}
-              </strong>
-            </div>
-          </div>
-          <div className="trend-platform-status" aria-label="Platform collection status">
-            {trendPlatforms.map((platform) => {
-              const platformTotal = platform.audio.length + platform.hashtag.length + platform.keyword.length;
-              return (
-                <div className="trend-platform-status-row" key={platform.id}>
-                  <strong>{platform.name}</strong>
-                  <span>{platformTotal} active trend(s)</span>
-                  <span>{platform.run ? `Latest sample: ${formatDate(platform.run.run_date)}` : 'No active snapshot'}</span>
-                </div>
-              );
-            })}
-          </div>
-          </section>
-        )}
+        
 
         {showUsers && (
           <section className="admin-section">

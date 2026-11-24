@@ -1,6 +1,4 @@
-import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { refreshTrends, toFriendlyError } from '../lib/api';
 import Icon from './Icon';
 import { formatUptime, useAdminHealth } from './useAdminHealth';
 
@@ -15,7 +13,6 @@ const AdminHeader = () => {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const { data: health } = useAdminHealth();
-  const [refresh, setRefresh] = useState({ state: 'idle', message: '' });
   const title = ROUTES[pathname] || 'Admin';
 
   const addUser = () => {
@@ -27,15 +24,6 @@ const AdminHeader = () => {
     }
   };
 
-  const onRefresh = async () => {
-    setRefresh({ state: 'busy', message: '' });
-    try {
-      await refreshTrends();
-      setRefresh({ state: 'ok', message: 'Collection started. Trends update when the run finishes (a few minutes).' });
-    } catch (err) {
-      setRefresh({ state: 'error', message: toFriendlyError(err) });
-    }
-  };
 
   return (
     <header className="admin-header">
@@ -55,19 +43,10 @@ const AdminHeader = () => {
       </div>
 
       <div className="admin-header-actions">
-        <button type="button" className="admin-quick-action" onClick={onRefresh} disabled={refresh.state === 'busy'}>
-          <Icon name="refresh" />{refresh.state === 'busy' ? 'Starting…' : 'Refresh trends'}
-        </button>
         <button type="button" className="admin-quick-action is-primary" onClick={addUser}>
           <Icon name="plus" />Add user
         </button>
       </div>
-      {refresh.message && (
-        <div className={`status-banner ${refresh.state === 'ok' ? 'is-good' : 'is-bad'}`} style={{ width: '100%', margin: 0 }} role="status">
-          <span>{refresh.message}</span>
-          <button type="button" className="btn-error-close" aria-label="Dismiss" onClick={() => setRefresh({ state: 'idle', message: '' })}>×</button>
-        </div>
-      )}
     </header>
   );
 };

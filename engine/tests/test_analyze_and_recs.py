@@ -107,3 +107,35 @@ async def test_fallback_without_llm_uses_real_history_ids():
     ids = {c.history_id for c in TRENDS}
     assert result.items and all(i.history_id in ids for i in result.items)
     assert "#" not in result.suggested_caption
+
+
+@pytest.mark.asyncio
+async def test_recommend_returns_items_or_error(monkeypatch):
+    import percepta.api as api_module
+    from percepta.recommendations import RecommendationItem, RecommendationResult
+
+    score = PlatformFitScore(
+        platform=Platform.TIKTOK, matched_elements=0, total_elements=3, score=0.0,
+        category_scores=(CategoryFitScore(ElementCategory.HASHTAG, 0, 3, 0.0),),
+    )
+    result = RecommendationResult("e", "r", "Title", "Caption", "Feedback",
+                                  [RecommendationItem("i", "h1", None, "hashtag", "negosyo")])
+
+    async def ok_gen(**_):
+        return result
+
+    async def ok_save(**_):
+        return None
+
+    monkeypatch.setattr(api_module, "generate_recommendations", ok_gen)
+    monkeypatch.setattr(api_module, "save_recommendation", ok_save)
+    rec, err = await api_module._recommend("v", Platform.TIKTOK, score, {}, Settings.from_env({}))
+    assert err is None
+    assert rec["items"] == [{"category": "hashtag", "value": "negosyo"}]
+
+    async def bad_save(**_):
+        raise RuntimeError("insert failed")
+
+    monkeypatch.setattr(api_module, "save_recommendation", bad_save)
+    rec, err = await api_module._recommend("v", Platform.TIKTOK, score, {}, Settings.from_env({}))
+    assert rec is None and "insert failed" in err
