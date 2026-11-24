@@ -61,12 +61,13 @@ const Dashboard = () => {
     Object.entries(categoryCounts).sort((a, b) => b[1] - a[1])[0]?.[0] || '—';
 
   const latestVideo = videos[0] || null;
-  const latestRecommendation =
+  const latestRec =
     recommendations.find((item) => item.video?.video_id === latestVideo?.video_id)
-      ?.recommendation?.[0] || null;
+      ?.recommendation;
+  const latestRecommendation = (Array.isArray(latestRec) ? latestRec[0] : latestRec) || null;
 
   const recommendationCount = recommendations.filter(
-    (item) => item.recommendation && item.recommendation.length > 0
+    (item) => (Array.isArray(item.recommendation) ? item.recommendation.length > 0 : Boolean(item.recommendation))
   ).length;
 
   return (

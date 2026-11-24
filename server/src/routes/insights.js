@@ -5,6 +5,8 @@ import { requireAuth } from '../middleware/requireAuth.js';
 
 const router = Router();
 
+export const asList = (value) => (Array.isArray(value) ? value : value ? [value] : []);
+
 const fetchUserRecommendations = async (userId) => {
   const db = getDb();
   const { data: videos, error: videosError } = await db
@@ -23,7 +25,10 @@ const fetchUserRecommendations = async (userId) => {
     .in('video_id', videoIds)
     .order('computed_at', { ascending: false });
   if (error) throw new ApiError(500, `Failed to load recommendations: ${error.message}`);
-  return data;
+  return data.map((evaluation) => ({
+    ...evaluation,
+    recommendation: asList(evaluation.recommendation),
+  }));
 };
 
 router.get(

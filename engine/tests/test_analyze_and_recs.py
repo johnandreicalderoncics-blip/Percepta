@@ -139,3 +139,12 @@ async def test_recommend_returns_items_or_error(monkeypatch):
     monkeypatch.setattr(api_module, "save_recommendation", bad_save)
     rec, err = await api_module._recommend("v", Platform.TIKTOK, score, {}, Settings.from_env({}))
     assert rec is None and "insert failed" in err
+
+
+def test_items_capped_at_five_per_category():
+    many = [TrendCandidate(f"h{i}", "hashtag", f"tag{i}", 50.0 - i, i) for i in range(7)]
+    result = _parse_response(
+        {"relevant_ids": list(range(7)), "suggested_title": "t", "suggested_caption": "c", "feedback_text": "f"},
+        many,
+    )
+    assert len(result.items) == 5

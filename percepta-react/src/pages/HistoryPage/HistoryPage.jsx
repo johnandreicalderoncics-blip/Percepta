@@ -26,7 +26,8 @@ const loadHistory = async () => {
   const latestByVideo = new Map();
   for (const evaluation of evaluations) {
     const id = evaluation.video?.video_id;
-    const rec = evaluation.recommendation?.[0];
+    const recs = evaluation.recommendation;
+    const rec = Array.isArray(recs) ? recs[0] : recs;
     if (!id || !rec) continue;
     const current = latestByVideo.get(id);
     if (!current || evaluation.computed_at > current.computed_at) {

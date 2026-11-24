@@ -51,7 +51,21 @@ class TrendCandidate:
 
 
 CANDIDATES_PER_CATEGORY = 5
-MAX_ITEMS = 5
+MAX_ITEMS = 15
+MAX_PER_CATEGORY = 5
+
+
+def cap_items(candidates: list["TrendCandidate"]) -> list["TrendCandidate"]:
+    counts: dict[str, int] = {}
+    kept: list[TrendCandidate] = []
+    for c in candidates:
+        if counts.get(c.category, 0) >= MAX_PER_CATEGORY:
+            continue
+        counts[c.category] = counts.get(c.category, 0) + 1
+        kept.append(c)
+        if len(kept) >= MAX_ITEMS:
+            break
+    return kept
 _HASHTAG_RE = re.compile(r"(?<![\w&])#[\w\u00C0-\u024F]+")
 
 
@@ -221,7 +235,7 @@ def _parse_response(response: dict[str, Any], candidates: list[TrendCandidate]) 
         suggested_title=strip_hashtags(response["suggested_title"])[:100],
         suggested_caption=strip_hashtags(response["suggested_caption"])[:2200],
         feedback_text=response["feedback_text"].strip()[:1000],
-        items=[_item(c) for c in chosen[:MAX_ITEMS]],
+        items=[_item(c) for c in cap_items(chosen)],
     )
 
 
@@ -354,5 +368,5 @@ def _generate_fallback_recommendations(
         suggested_title=(caption.split(".")[0] or "Untitled video")[:100],
         suggested_caption=caption[:2200],
         feedback_text=feedback[:1000],
-        items=[_item(c) for c in top[:MAX_ITEMS]],
+        items=[_item(c) for c in cap_items(top)],
     )
