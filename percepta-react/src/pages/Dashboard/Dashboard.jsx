@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { useApiQuery } from '../../hooks/useApiQuery';
 import { fetchDashboardData, toFriendlyError } from '../../lib/api';
-import './Dashboard.css';
 
 const getGreeting = () => {
   const hour = new Date().getHours();
@@ -23,7 +22,6 @@ const formatDate = (value) =>
 
 const titleFromFilename = (filename) => (filename || 'Untitled video').replace(/\.[^/.]+$/, '');
 
-// Fixed when the module loads; good enough for a "+N this week" indicator.
 const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
 
 const Dashboard = () => {

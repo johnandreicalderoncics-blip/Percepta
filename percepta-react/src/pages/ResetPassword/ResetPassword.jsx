@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
-import './ResetPassword.css';
 
 const ResetPassword = () => {
   const { resetPassword } = useAuth();
@@ -34,7 +33,7 @@ const ResetPassword = () => {
     <div className="reset-page">
       <div className="reset-container">
         <div className="reset-logo">
-          <span className="logo-text">PERCE<span className="logo-accent">PTA</span></span>
+          <span className="logo-text">percepta<span className="logo-accent">.</span></span>
         </div>
 
         <div className="reset-card">

@@ -5,8 +5,6 @@ import { requireAuth } from '../middleware/requireAuth.js';
 
 const router = Router();
 
-// Evaluations (with recommendations and their items) for the signed-in user's
-// videos.
 const fetchUserRecommendations = async (userId) => {
   const db = getDb();
   const { data: videos, error: videosError } = await db
@@ -20,7 +18,7 @@ const fetchUserRecommendations = async (userId) => {
   const { data, error } = await db
     .from('evaluation')
     .select(
-      'evaluation_id, computed_at, llm_model, llm_temperature, prompt_version, video:video(video_id, filename, uploaded_at), recommendation:recommendation(recommendation_id, suggested_title, suggested_caption, feedback_text, items:recommendation_item(item_id, history_id, replaces_element_id))'
+      'evaluation_id, computed_at, llm_model, llm_temperature, prompt_version, video:video(video_id, filename, uploaded_at), recommendation:recommendation(recommendation_id, suggested_title, suggested_caption, feedback_text, items:recommendation_item(item_id, history_id, replaces_element_id, trend:trend_history(value, tgr, rank, category:metadata_category(name))))'
     )
     .in('video_id', videoIds)
     .order('computed_at', { ascending: false });
@@ -28,7 +26,6 @@ const fetchUserRecommendations = async (userId) => {
   return data;
 };
 
-// GET /api/recommendations
 router.get(
   '/recommendations',
   requireAuth,
@@ -37,7 +34,6 @@ router.get(
   })
 );
 
-// GET /api/dashboard — composite payload for the Dashboard page.
 router.get(
   '/dashboard',
   requireAuth,

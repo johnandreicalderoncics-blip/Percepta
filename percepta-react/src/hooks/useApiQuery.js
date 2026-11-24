@@ -1,8 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-// Shared loader for API-backed pages: centralizes the loading/error state
-// plumbing the pages previously wired by hand, cancels stale results, and
-// exposes refetch() so mutations can refresh in place.
 export const useApiQuery = (fn, deps = []) => {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -35,7 +32,7 @@ export const useApiQuery = (fn, deps = []) => {
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
   }, [...deps, tick]);
 
   const refetch = useCallback(() => setTick((value) => value + 1), []);

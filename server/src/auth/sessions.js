@@ -4,18 +4,11 @@ import { ApiError, statusErrorMessage } from '../http.js';
 
 export const SESSION_COOKIE = 'percepta_session';
 
-// The session lives entirely in a signed cookie: base64url(JSON) of the
-// minimal identity/expiration payload, HMAC-verified by cookie-parser using
-// the server-side secret (see env.js). Nothing is written to auth_token —
-// its purpose constraint covers only the OTP flows. The payload is
-// integrity-protected but not encrypted; it holds no secrets.
 const encodePayload = (payload) =>
   Buffer.from(JSON.stringify(payload)).toString('base64url');
 
 export { encodePayload };
 
-// Returns the payload object, or null for malformed/tampered-trust input.
-// Signature verification itself happens in cookieParser (req.signedCookies).
 export const decodePayload = (value) => {
   if (typeof value !== 'string' || value.length === 0) return null;
   try {
@@ -36,24 +29,20 @@ export const decodePayload = (value) => {
   }
 };
 
-// Sets the signed session cookie. No database writes — logout is clearing
-// the cookie and the expiry is enforced on every request.
 export const issueSession = (res, userId) => {
   const { sessionTtlHours, cookieSecure } = getConfig();
+
   const maxAge = sessionTtlHours * 3_600_000;
   res.cookie(SESSION_COOKIE, encodePayload({ user_id: userId, exp: Date.now() + maxAge }), {
     httpOnly: true,
-    sameSite: 'none',
-    secure: true, // cookieSecure is true in production, false in dev; sameSite: 'none' requires secure
+    sameSite: 'lax',
+    secure: cookieSecure,
     path: '/',
     maxAge,
     signed: true,
   });
 };
 
-// Resolves the signed cookie to the signed-in user's account. Throws 401/403
-// when the cookie is missing or tampered, the expiry has passed, or the
-// account is not active (status is re-checked live on every request).
 export const resolveSession = async (req) => {
   const value = req.signedCookies?.[SESSION_COOKIE];
   if (!value) {
@@ -84,8 +73,6 @@ export const resolveSession = async (req) => {
   return user;
 };
 
-// Clears the session cookie. Idempotent: signing out without a valid session
-// still succeeds.
 export const destroySession = (_req, res) => {
-  res.clearCookie(SESSION_COOKIE, { path: '/' });
+  res.clearCookie(SESSION_COOKIE, { path: '/', sameSite: 'lax', secure: getConfig().cookieSecure });
 };

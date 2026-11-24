@@ -2,8 +2,6 @@ import { Component, useEffect, useState } from 'react';
 import { Outlet } from 'react-router-dom';
 import AdminNav from './AdminNav';
 import AdminHeader from './AdminHeader';
-import './AdminLayout.css';
-import '../styles/admin-theme.css';
 
 class AdminErrorBoundary extends Component {
   state = { hasError: false };

@@ -1,7 +1,3 @@
-// Shared HTTP helpers: typed errors, async wrapper, the safe user field
-// mapping, and request validation used across routes.
-
-// The database only accepts these role values (CHECK constraint).
 export const USER_ROLES = ['admin', 'user'];
 export const DEFAULT_ROLE = 'user';
 export const DEFAULT_STATUS = 'active';
@@ -16,12 +12,9 @@ export class ApiError extends Error {
   }
 }
 
-// Wraps async route handlers so rejected promises reach the error handler.
 export const asyncHandler = (handler) => (req, res, next) =>
   Promise.resolve(handler(req, res, next)).catch(next);
 
-// The only shape of user data ever returned to the client — password_hash
-// and token_hash can never leak through it.
 export const safeUser = (row) =>
   row
     ? {
@@ -69,7 +62,7 @@ export const validatePassword = (value) => {
 export const validateStatus = (value) => {
   const status = String(value ?? '').trim().toLowerCase();
   if (!VALID_STATUSES.includes(status)) {
-    throw new ApiError(400, 'Invalid status.');
+    throw new ApiError(400, `Invalid status. Valid values: ${VALID_STATUSES.join(', ')}.`);
   }
   return status;
 };

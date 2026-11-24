@@ -8,7 +8,6 @@ import {
   fetchUserVideos,
   toFriendlyError,
 } from '../../lib/api';
-import '../../styles/pages.css';
 
 const formatDate = (value) =>
   new Date(value).toLocaleDateString('en-US', {

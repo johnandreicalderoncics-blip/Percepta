@@ -26,7 +26,7 @@ test('validateName trims and enforces length', () => {
 
 test('validatePassword enforces the documented policy', () => {
   assert.equal(validatePassword('Secret123'), 'Secret123');
-  assert.throws(() => validatePassword('short1A'), ApiError); // 7 chars
+  assert.throws(() => validatePassword('short1A'), ApiError);
   assert.throws(() => validatePassword('alllowercase1'), ApiError);
   assert.throws(() => validatePassword('ALLUPPERCASE1'), ApiError);
   assert.throws(() => validatePassword('NoDigitsHere'), ApiError);

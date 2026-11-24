@@ -5,7 +5,6 @@ import { requireAuth } from '../middleware/requireAuth.js';
 
 const router = Router();
 
-// GET /api/platforms — reference data for the two supported platforms.
 router.get(
   '/platforms',
   requireAuth,
@@ -19,7 +18,6 @@ router.get(
   })
 );
 
-// GET /api/categories — audio / hashtag / keyword metadata categories.
 router.get(
   '/categories',
   requireAuth,

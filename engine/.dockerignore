@@ -1,0 +1,8 @@
+.venv
+.env
+tests
+scripts
+supabase
+__pycache__
+*.egg-info
+.pytest_cache

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { getDb } from '../db.js';
+import { getConfig } from '../env.js';
 import {
   ApiError,
   DEFAULT_STATUS,
@@ -18,7 +19,6 @@ import { requireAdmin } from '../middleware/requireAdmin.js';
 
 const router = Router();
 
-// Only these columns ever leave the server for admin listings.
 const ADMIN_USER_COLUMNS = 'user_id, name, email, role, status, consent_at';
 
 const requireUuidParam = (value, label) => {
@@ -26,7 +26,6 @@ const requireUuidParam = (value, label) => {
   return value;
 };
 
-// GET /api/admin/users — full account list (safe fields only).
 router.get(
   '/users',
   requireAuth,
@@ -41,7 +40,6 @@ router.get(
   })
 );
 
-// POST /api/admin/users — create an account with a server-hashed password.
 router.post(
   '/users',
   requireAuth,
@@ -71,8 +69,6 @@ router.post(
   })
 );
 
-// PATCH /api/admin/users/:userId — update name, role, and/or status.
-// Email and password are intentionally not editable here.
 router.patch(
   '/users/:userId',
   requireAuth,
@@ -109,9 +105,6 @@ router.patch(
   })
 );
 
-// DELETE /api/admin/users/:userId — removes the account. The user's auth
-// tokens are removed first (FK cascade is also defined); the video foreign key
-// restricts deletion when videos remain, which is reported as a 409.
 router.delete(
   '/users/:userId',
   requireAuth,
@@ -145,14 +138,90 @@ router.delete(
   })
 );
 
-// POST /api/admin/trends/refresh — trend collection is not implemented in
-// this API yet; respond honestly instead of simulating a successful run.
 router.post(
   '/trends/refresh',
   requireAuth,
   requireAdmin,
-  asyncHandler(async (_req, _res, next) => {
-    next(new ApiError(501, 'Trend collection is not implemented in the API yet. Collection runs are created by the data pipeline (Apify/Firecrawl).'));
+  asyncHandler(async (_req, res) => {
+    const { trendScorerUrl, trendScorerApiKey } = getConfig();
+    if (!trendScorerApiKey) throw new ApiError(503, 'The trend engine is not configured.');
+    let response;
+    try {
+      response = await fetch(`${trendScorerUrl}/collect`, {
+        method: 'POST',
+        headers: { 'X-API-Key': trendScorerApiKey },
+        signal: AbortSignal.timeout(15_000),
+      });
+    } catch {
+      throw new ApiError(503, 'The trend engine could not be reached.');
+    }
+    if (response.status === 409) throw new ApiError(409, 'A collection run is already in progress.');
+    if (!response.ok) throw new ApiError(502, 'The trend engine refused the refresh request.');
+    res.status(202).json({ started: true });
+  })
+);
+
+router.get(
+  '/health',
+  requireAuth,
+  requireAdmin,
+  asyncHandler(async (_req, res) => {
+    const { trendScorerUrl } = getConfig();
+    const started = Date.now();
+    const { error: dbError } = await getDb().from('platform').select('platform_id').limit(1);
+    const dbMs = Date.now() - started;
+    let engine = { ok: false };
+    try {
+      const t = Date.now();
+      const r = await fetch(`${trendScorerUrl}/healthz`, { signal: AbortSignal.timeout(5_000) });
+      engine = { ok: r.ok, latencyMs: Date.now() - t };
+    } catch {
+      engine = { ok: false };
+    }
+    res.json({
+      api: { ok: true, uptimeSeconds: Math.round(process.uptime()) },
+      database: { ok: !dbError, latencyMs: dbMs },
+      engine,
+    });
+  })
+);
+
+router.get(
+  '/analytics',
+  requireAuth,
+  requireAdmin,
+  asyncHandler(async (_req, res) => {
+    const db = getDb();
+    const since = new Date(Date.now() - 13 * 86_400_000);
+    since.setUTCHours(0, 0, 0, 0);
+    const [users, videos, evaluations] = await Promise.all([
+      db.from('user_account').select('status, role'),
+      db.from('video').select('video_id, uploaded_at, content_category, sentiment'),
+      db.from('evaluation').select('evaluation_id', { count: 'exact', head: true }),
+    ]);
+    for (const r of [users, videos, evaluations]) {
+      if (r.error) throw new ApiError(500, `Failed to load analytics: ${r.error.message}`);
+    }
+    const tally = (rows, key) =>
+      rows.reduce((acc, row) => ((acc[row[key] || 'unknown'] = (acc[row[key] || 'unknown'] || 0) + 1), acc), {});
+    const perDay = [];
+    for (let i = 0; i < 14; i += 1) {
+      const day = new Date(since.getTime() + i * 86_400_000).toISOString().slice(0, 10);
+      perDay.push({
+        day,
+        uploads: videos.data.filter((v) => v.uploaded_at?.slice(0, 10) === day).length,
+      });
+    }
+    res.json({
+      users: { total: users.data.length, byStatus: tally(users.data, 'status') },
+      videos: {
+        total: videos.data.length,
+        byCategory: tally(videos.data, 'content_category'),
+        bySentiment: tally(videos.data, 'sentiment'),
+        perDay,
+      },
+      evaluations: { total: evaluations.count ?? 0 },
+    });
   })
 );
 

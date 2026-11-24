@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useApiQuery } from '../../hooks/useApiQuery';
 import { fetchLatestTrends, toFriendlyError } from '../../lib/api';
-import './Trends.css';
 
 const splitMusicTrendValue = (value) => {
   const separatorIndex = value.lastIndexOf(' — ');
@@ -37,7 +36,7 @@ const TrendSection = ({ title, description, trends, sampleSize, showMusicArtist 
                   <span className="trend-value">{trend.value}</span>
                 )}
                 <span className="trend-meta">
-                  {trend.status === 'New' ? 'New' : `Growing, TGR +${trend.tgr.toFixed(1)}`}
+                  {trend.status === 'New' || trend.tgr == null ? 'New this run' : `TGR ${trend.tgr >= 0 ? '+' : ''}${Number(trend.tgr).toFixed(1)}%`}
                   <span className="trend-count">{trend.count} of {sampleSize} sampled posts</span>
                 </span>
               </div>

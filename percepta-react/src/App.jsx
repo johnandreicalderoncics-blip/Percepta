@@ -17,14 +17,14 @@ import SettingsPage from './pages/SettingsPage/SettingsPage';
 import AdminOverview from './pages/AdminOverview/AdminOverview';
 import AdminUsers from './pages/AdminUsers/AdminUsers';
 import AdminTrends from './pages/AdminTrends/AdminTrends';
-import AdminSection from './pages/AdminSection/AdminSection';
+import AdminAnalytics from './pages/AdminAnalytics/AdminAnalytics';
 
 function App() {
   return (
     <Router>
       <AuthProvider>
         <Routes>
-          {/* Public: full-viewport pages, no shell wrapper */}
+
           <Route path="/" element={<Landing />} />
           <Route path="/login" element={<Navigate to="/" replace />} />
           <Route path="/register" element={<Register />} />
@@ -32,7 +32,6 @@ function App() {
           <Route path="/reset-password" element={<ResetPassword />} />
           <Route path="/approval-pending" element={<ApprovalPending />} />
 
-          {/* Authenticated: shell (sidebar + navy background) provided by MainLayout */}
           <Route
             element={
               <ProtectedRoute>
@@ -47,8 +46,6 @@ function App() {
             <Route path="/settings" element={<SettingsPage />} />
           </Route>
 
-          {/* Admin routes use a dedicated shell so admin controls are not mixed
-              into the user-facing navigation. */}
           <Route
             element={
               <AdminProtectedRoute>
@@ -60,8 +57,8 @@ function App() {
             <Route path="/admin/overview" element={<AdminOverview />} />
             <Route path="/admin/users" element={<AdminUsers />} />
             <Route path="/admin/trends" element={<AdminTrends />} />
-            <Route path="/admin/analytics" element={<AdminSection section="analytics" />} />
-            <Route path="/admin/settings" element={<AdminSection section="settings" />} />
+            <Route path="/admin/analytics" element={<AdminAnalytics />} />
+            <Route path="/admin/settings" element={<Navigate to="/admin/overview" replace />} />
           </Route>
           <Route path="/admin-overview" element={<Navigate to="/admin/overview" replace />} />
         </Routes>

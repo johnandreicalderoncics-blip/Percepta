@@ -1,52 +1,55 @@
 import { useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
-import '../../styles/pages.css';
+import { deleteUserVideos, toFriendlyError } from '../../lib/api';
 
-const DEFAULT_SETTINGS = {
-  notifications: true,
-  emailUpdates: true,
-  language: 'en',
-  autoSave: true
-};
+const ConfirmModal = ({ title, body, confirmLabel, busy, onConfirm, onCancel }) => (
+  <div className="modal-backdrop" onClick={onCancel}>
+    <div className="modal-content" role="dialog" aria-modal="true" aria-labelledby="confirm-title" onClick={(e) => e.stopPropagation()}>
+      <div className="modal-header">
+        <h3 id="confirm-title">{title}</h3>
+        <button type="button" className="btn-close" aria-label="Close" onClick={onCancel}>×</button>
+      </div>
+      <div className="modal-body">
+        <p>{body}</p>
+        <div className="modal-form-actions">
+          <button type="button" className="btn-secondary" onClick={onCancel} disabled={busy}>Cancel</button>
+          <button type="button" className="btn-danger" onClick={onConfirm} disabled={busy}>{busy ? 'Working…' : confirmLabel}</button>
+        </div>
+      </div>
+    </div>
+  </div>
+);
 
 const SettingsPage = () => {
-  const { user, signOut } = useAuth();
-  const [settings, setSettings] = useState(DEFAULT_SETTINGS);
-  const [isSaving, setIsSaving] = useState(false);
-  const [status, setStatus] = useState('');
-  const [showDeleteAccountModal, setShowDeleteAccountModal] = useState(false);
+  const { user } = useAuth();
+  const [confirm, setConfirm] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState(null);
 
-  // Get user name from account or email
-  const userName = user?.name || user?.email?.split('@')[0] || 'User';
-
-  const handleSaveSettings = async () => {
-    setIsSaving(true);
+  const deleteAnalyses = async () => {
+    setBusy(true);
     try {
-      // Simulate API delay
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      // In a real app, you would save to database or user metadata
-      setStatus('Settings saved.');
+      const n = await deleteUserVideos();
+      setMessage({ ok: true, text: `Deleted ${n} analysis${n === 1 ? '' : 'es'}.` });
     } catch (err) {
-      setStatus('Could not save settings. Please try again.');
+      setMessage({ ok: false, text: toFriendlyError(err) });
     } finally {
-      setIsSaving(false);
+      setBusy(false);
+      setConfirm(null);
     }
   };
 
-  const handleSignOutEverywhere = async () => {
-    // In a real app, you would revoke all sessions
-    setStatus('Signed out from all other devices.');
-  };
-
-  const handleDeleteAccount = async () => {
+  const deleteAccount = async () => {
+    setBusy(true);
     try {
-      // In a real app, you would delete the user account
-      // For now, just sign out and redirect
-      await signOut();
+      const response = await fetch('/api/auth/account', { method: 'DELETE', credentials: 'include' });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Could not delete your account.');
+      window.location.assign('/');
     } catch (err) {
-      setStatus('Could not delete your account. Please try again.');
-    } finally {
-      setShowDeleteAccountModal(false);
+      setMessage({ ok: false, text: err.message });
+      setBusy(false);
+      setConfirm(null);
     }
   };
 
@@ -54,154 +57,54 @@ const SettingsPage = () => {
     <>
       <header className="page-header">
         <div>
-          <h1 className="page-title">Settings</h1>
-          <p className="page-subtitle">Customize your Percepta experience</p>
+          <h1 className="page-title">Account</h1>
+          <p className="page-subtitle">Your details and your data.</p>
         </div>
       </header>
 
-        {status && (
-          <div className="status-banner success" role="status">
-            <span>{status}</span>
-            <button onClick={() => setStatus('')} className="btn-error-close" aria-label="Dismiss">×</button>
-          </div>
-        )}
-
-        <div className="settings-container">
-          <section className="settings-section">
-            <h2 className="section-title">Account</h2>
-            <div className="settings-group">
-              <div className="setting-item">
-                <h3>Username</h3>
-                <p className="setting-value">{userName}</p>
-              </div>
-              <div className="setting-item">
-                <h3>Email</h3>
-                <p className="setting-value mono">{user?.email}</p>
-              </div>
-              <div className="setting-item">
-                <h3>Status</h3>
-                <span className="status-indicator">Active</span>
-              </div>
-            </div>
-          </section>
-
-          <section className="settings-section">
-            <h2 className="section-title">Preferences</h2>
-            <div className="settings-group">
-              <div className="setting-item">
-                <label className="setting-label">
-                  <input
-                    type="checkbox"
-                    checked={settings.notifications}
-                    onChange={(e) => setSettings(prev => ({ ...prev, notifications: e.target.checked }))}
-                  />
-                  Enable notifications
-                </label>
-              </div>
-              <div className="setting-item">
-                <label className="setting-label">
-                  <input
-                    type="checkbox"
-                    checked={settings.emailUpdates}
-                    onChange={(e) => setSettings(prev => ({ ...prev, emailUpdates: e.target.checked }))}
-                  />
-                  Send email updates
-                </label>
-              </div>
-              <div className="setting-item">
-                <label className="setting-label">
-                  Language:
-                  <select
-                    value={settings.language}
-                    onChange={(e) => setSettings(prev => ({ ...prev, language: e.target.value }))}
-                  >
-                    <option value="en">English</option>
-                    <option value="es">Spanish</option>
-                    <option value="fr">French</option>
-                    <option value="de">German</option>
-                  </select>
-                </label>
-              </div>
-            </div>
-          </section>
-
-          <section className="settings-section">
-            <h2 className="section-title">Advanced</h2>
-            <div className="settings-group">
-              <div className="setting-item">
-                <label className="setting-label">
-                  <input
-                    type="checkbox"
-                    checked={settings.autoSave}
-                    onChange={(e) => setSettings(prev => ({ ...prev, autoSave: e.target.checked }))}
-                  />
-                  Auto-save drafts
-                </label>
-              </div>
-            </div>
-          </section>
-
-          <section className="settings-section">
-            <h2 className="section-title">Danger Zone</h2>
-            <div className="settings-group">
-              <div className="setting-item">
-                <button
-                  onClick={() => setShowDeleteAccountModal(true)}
-                  className="btn-danger btn-block"
-                >
-                  Delete Account
-                </button>
-              </div>
-              <div className="setting-item">
-                <button
-                  onClick={handleSignOutEverywhere}
-                  className="btn-secondary btn-block"
-                >
-                  Sign out from all devices
-                </button>
-              </div>
-            </div>
-          </section>
+      {message && (
+        <div className={`status-banner ${message.ok ? 'is-good' : 'is-bad'}`} role="status">
+          <span>{message.text}</span>
+          <button type="button" className="btn-error-close" aria-label="Dismiss" onClick={() => setMessage(null)}>×</button>
         </div>
+      )}
 
-        <div className="settings-actions">
-          <button
-            onClick={handleSaveSettings}
-            disabled={isSaving}
-            className="btn-primary"
-          >
-            {isSaving ? 'Saving...' : 'Save Settings'}
-          </button>
-          <button onClick={() => {
-            setSettings(DEFAULT_SETTINGS);
-          }} className="btn-secondary">
-            Reset to Defaults
-          </button>
-        </div>
-
-        {showDeleteAccountModal && (
-          <div className="modal-backdrop" onClick={() => setShowDeleteAccountModal(false)}>
-            <div className="modal-content" onClick={(e) => e.stopPropagation()}>
-              <div className="modal-header">
-                <h3>Delete Account</h3>
-                <button onClick={() => setShowDeleteAccountModal(false)} className="btn-close" aria-label="Close">
-                  ×
-                </button>
-              </div>
-              <div className="modal-body">
-                <p>Are you sure you want to delete your account? This action cannot be undone.</p>
-                <div className="modal-form-actions">
-                  <button onClick={() => setShowDeleteAccountModal(false)} className="btn-secondary">
-                    Cancel
-                  </button>
-                  <button onClick={handleDeleteAccount} className="btn-danger">
-                    Delete Account
-                  </button>
-                </div>
-              </div>
-            </div>
+      <div className="settings-container">
+        <section className="settings-section">
+          <h2 className="section-title">Details</h2>
+          <div className="settings-group">
+            <div className="setting-item"><span className="setting-label">Name</span><span className="setting-value">{user?.name || '—'}</span></div>
+            <div className="setting-item"><span className="setting-label">Email</span><span className="setting-value mono">{user?.email}</span></div>
+            <div className="setting-item"><span className="setting-label">Role</span><span className="pill">{user?.role}</span></div>
+            <div className="setting-item"><span className="setting-label">Privacy consent</span>
+              <span className="setting-value">{user?.consent_at ? new Date(user.consent_at).toLocaleDateString('en-PH', { dateStyle: 'medium' }) : '—'}</span></div>
           </div>
-        )}
+          <p className="form-hint" style={{ marginTop: 12 }}>To change your password, log out and use “Forgot password?”.</p>
+        </section>
+
+        <section className="settings-section">
+          <h2 className="section-title">Your data</h2>
+          <p className="section-description" style={{ marginBottom: 14 }}>
+            Percepta keeps the text extracted from your videos, their scores, recommendations and a thumbnail. Uploaded video files are not kept.
+          </p>
+          <div className="settings-actions">
+            <button type="button" className="btn-secondary" onClick={() => setConfirm('analyses')}>Delete all analyses</button>
+            <button type="button" className="btn-danger" onClick={() => setConfirm('account')} disabled={user?.role === 'admin'}
+              title={user?.role === 'admin' ? 'Administrators cannot delete their own account' : undefined}>
+              Delete my account
+            </button>
+          </div>
+        </section>
+      </div>
+
+      {confirm === 'analyses' && (
+        <ConfirmModal title="Delete all analyses?" body="Every saved video analysis, score and recommendation will be removed. This cannot be undone."
+          confirmLabel="Delete analyses" busy={busy} onConfirm={deleteAnalyses} onCancel={() => setConfirm(null)} />
+      )}
+      {confirm === 'account' && (
+        <ConfirmModal title="Delete your account?" body="Your account and all of its analyses will be permanently deleted and you will be logged out."
+          confirmLabel="Delete account" busy={busy} onConfirm={deleteAccount} onCancel={() => setConfirm(null)} />
+      )}
     </>
   );
 };

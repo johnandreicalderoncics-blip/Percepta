@@ -1,74 +1,65 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import './Sidebar.css';
+import Icon from './Icon';
 
 const NAV_ITEMS = [
-  { to: '/dashboard', label: 'Dashboard' },
-  { to: '/upload', label: 'Upload' },
-  { to: '/trends', label: 'Trends' },
-  { to: '/history', label: 'History' },
-  { to: '/settings', label: 'Settings' },
+  { to: '/dashboard', label: 'Dashboard', icon: 'dashboard' },
+  { to: '/upload', label: 'Check a video', icon: 'upload' },
+  { to: '/trends', label: 'Trends', icon: 'trends' },
+  { to: '/history', label: 'History', icon: 'history' },
+  { to: '/settings', label: 'Account', icon: 'settings' },
 ];
 
 const Sidebar = () => {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const { user, isAdmin, signOut } = useAuth();
-  const [returnedFromAdmin, setReturnedFromAdmin] = useState(
-    () => sessionStorage.getItem('percepta:admin-returned-to-dashboard') === 'true'
-  );
-
+  const [open, setOpen] = useState(false);
   const userName = user?.name || user?.email?.split('@')[0] || 'User';
+
+  useEffect(() => setOpen(false), [pathname]);
 
   const handleLogout = async () => {
     const { error } = await signOut();
-    if (!error) {
-      navigate('/');
-    }
-  };
-
-  const handleAdminReturn = () => {
-    sessionStorage.removeItem('percepta:admin-returned-to-dashboard');
-    setReturnedFromAdmin(false);
+    if (!error) navigate('/');
   };
 
   return (
-    <aside className="sidebar">
+    <aside className={`sidebar${open ? ' is-open' : ''}`}>
       <div className="sidebar-logo">
-        <span className="logo-text">PERCE<span className="logo-accent">PTA</span></span>
+        <Link to="/dashboard" style={{ color: 'inherit', textDecoration: 'none' }}>
+          <span className="logo-text">percepta<span className="logo-accent">.</span></span>
+        </Link>
       </div>
+      <button type="button" className="menu-toggle" aria-expanded={open} aria-controls="app-nav"
+        aria-label={open ? 'Close menu' : 'Open menu'} onClick={() => setOpen((v) => !v)}>
+        <Icon name={open ? 'close' : 'menu'} />
+      </button>
 
-      <nav className="sidebar-nav">
-        {NAV_ITEMS.map(({ to, label }) => (
-          <Link key={to} to={to} className={`nav-item${pathname === to ? ' active' : ''}`} aria-current={pathname === to ? 'page' : undefined}>
-            {label}
+      <nav id="app-nav" className="sidebar-nav" aria-label="Main">
+        {NAV_ITEMS.map(({ to, label, icon }) => (
+          <Link key={to} to={to} className={`nav-item${pathname === to ? ' active' : ''}`}
+            aria-current={pathname === to ? 'page' : undefined}>
+            <Icon name={icon} />{label}
           </Link>
         ))}
-        {isAdmin() && returnedFromAdmin && (
-          <Link
-            to="/admin/overview"
-            className="nav-item nav-item-admin-return"
-            onClick={handleAdminReturn}
-          >
-            Return to Admin Dashboard
+        {isAdmin() && (
+          <Link to="/admin/overview" className="nav-item nav-item-admin-return">
+            <Icon name="back" />Admin panel
           </Link>
         )}
       </nav>
 
       <div className="sidebar-footer">
         <div className="user-profile">
-          <div className="user-avatar" aria-hidden="true">
-            {userName.substring(0, 2).toUpperCase()}
-          </div>
+          <div className="user-avatar" aria-hidden="true">{userName.substring(0, 2).toUpperCase()}</div>
           <div className="user-info">
             <div className="user-name">{userName}</div>
             <div className="user-email">{user?.email}</div>
           </div>
         </div>
-        <button onClick={handleLogout} className="btn-logout">
-          Log out
-        </button>
+        <button type="button" onClick={handleLogout} className="btn-logout">Log out</button>
       </div>
     </aside>
   );

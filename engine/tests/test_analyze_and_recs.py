@@ -1,0 +1,109 @@
+import json
+
+import httpx
+import pytest
+
+from percepta import extract as extraction
+from percepta.api import create_app
+from percepta.config import Settings
+from percepta.engine import CategoryFitScore, PlatformFitScore
+from percepta.models import ElementCategory, Platform
+from percepta.recommendations import (
+    TrendCandidate,
+    _parse_response,
+    generate_recommendations,
+    select_candidates,
+    strip_hashtags,
+)
+
+KEY = "k" * 32
+
+
+def _app(env=None):
+    return create_app(Settings.from_env({"PERCEPTA_API_KEY": KEY, **(env or {})}))
+
+
+@pytest.mark.asyncio
+async def test_analyze_requires_api_key():
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=_app()), base_url="http://t") as c:
+        r = await c.post("/analyze", files={"file": ("a.mp4", b"x", "video/mp4")})
+    assert r.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_analyze_returns_extracted_text_without_grok(monkeypatch):
+    monkeypatch.setattr(
+        extraction,
+        "extract_text",
+        lambda data, name: extraction.ExtractedText("hello mga ka-negosyo", "SALE 50% OFF", 12.0),
+    )
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=_app()), base_url="http://t") as c:
+        r = await c.post(
+            "/analyze",
+            files={"file": ("a.mp4", b"x", "video/mp4")},
+            data={"caption": "bagong labas"},
+            headers={"X-API-Key": KEY},
+        )
+    assert r.status_code == 200
+    body = r.json()
+    assert body["transcript"] == "hello mga ka-negosyo"
+    assert body["onscreen_text"] == "SALE 50% OFF"
+    assert body["content_category"] == "uncategorized"
+    assert body["sentiment"] == "neutral"
+
+
+@pytest.mark.asyncio
+async def test_analyze_rejects_non_video_extension():
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=_app()), base_url="http://t") as c:
+        r = await c.post(
+            "/analyze", files={"file": ("a.txt", b"x", "text/plain")}, headers={"X-API-Key": KEY}
+        )
+    assert r.status_code == 422
+
+
+TRENDS = [
+    TrendCandidate("h1", "hashtag", "ootd", 40.0, 2),
+    TrendCandidate("h2", "hashtag", "fyp", 90.0, 1),
+    TrendCandidate("h3", "hashtag", "skincare", None, 3),
+    TrendCandidate("k1", "keyword", "glow up", 10.0, 1),
+    TrendCandidate("a1", "audio", "original sound", 5.0, 1),
+]
+
+
+def test_select_candidates_skips_used_and_orders_by_tgr():
+    picked = select_candidates(TRENDS, {"hashtags": ["#FYP"], "keywords": [], "audio_title": None})
+    hashtags = [c.value for c in picked if c.category == "hashtag"]
+    assert hashtags == ["ootd", "skincare"]
+
+
+def test_parse_response_only_keeps_verified_candidates_and_strips_hashtags():
+    result = _parse_response(
+        {
+            "relevant_ids": [0, 0, 99, "1", 3],
+            "suggested_title": "Glow up tayo #fyp",
+            "suggested_caption": "Try this #skincare routine #ootd today",
+            "feedback_text": "Good.",
+        },
+        TRENDS,
+    )
+    assert [i.history_id for i in result.items] == ["h1", "k1"]
+    assert "#" not in result.suggested_title
+    assert strip_hashtags("Try this #skincare routine") == "Try this routine"
+
+
+@pytest.mark.asyncio
+async def test_fallback_without_llm_uses_real_history_ids():
+    score = PlatformFitScore(
+        platform=Platform.TIKTOK,
+        matched_elements=1,
+        total_elements=3,
+        score=33.3,
+        category_scores=(CategoryFitScore(ElementCategory.HASHTAG, 1, 3, 33.3),),
+    )
+    result = await generate_recommendations(
+        "v1", Platform.TIKTOK, score, {"caption": "Hello #x", "hashtags": []},
+        settings=Settings.from_env({}), trends=TRENDS,
+    )
+    ids = {c.history_id for c in TRENDS}
+    assert result.items and all(i.history_id in ids for i in result.items)
+    assert "#" not in result.suggested_caption

@@ -3,8 +3,6 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { useApiQuery } from '../../hooks/useApiQuery';
 import { fetchTrendRunStatus, toFriendlyError } from '../../lib/api';
-import '../../styles/pages.css';
-import './AdminOverview.css';
 
 const formatDate = (value) =>
   value
@@ -33,8 +31,6 @@ const AdminOverview = ({ mode = 'overview' }) => {
   const editDialogRef = useRef(null);
   const deleteDialogRef = useRef(null);
 
-  // User management goes through the backend's admin endpoints, authorized
-  // by the session cookie (the backend rejects non-admins with 403).
   const adminRequest = async (method = 'GET', path = '/users', body) => {
     const response = await fetch(`/api/admin${path}`, {
       method,
@@ -49,10 +45,6 @@ const AdminOverview = ({ mode = 'overview' }) => {
     return data;
   };
 
-  // Reads go through the shared loader hook, the same pattern as Dashboard:
-  // stale data stays visible while a refetch runs, so mutations never blank
-  // the page and a failed fetch shows a banner over the real sections
-  // instead of fabricated fallback rows.
   const usersQuery = useApiQuery(async () => {
     const data = await adminRequest();
     return (data.users || []).map((account) => ({
@@ -83,10 +75,6 @@ const AdminOverview = ({ mode = 'overview' }) => {
       trendsQuery.data.counts.keyword
     : null;
 
-  // Honest system status: every value comes from a real API response. Where
-  // no data source exists (dataset size, partner integration, collection
-  // schedule) the UI says so instead of showing an invented number.
-  const trendApiOnline = !trendsQuery.error;
   const showOverview = mode === 'overview';
   const showUsers = mode === 'users';
   const showTrends = mode === 'trends';
@@ -105,7 +93,6 @@ const AdminOverview = ({ mode = 'overview' }) => {
     if (trendsQuery.error) trendsQuery.refetch();
   };
 
-  // Handle adding a new user (the backend hashes the password)
   const handleAddUser = async (userData) => {
     try {
       await adminRequest('POST', '/users', {
@@ -117,13 +104,12 @@ const AdminOverview = ({ mode = 'overview' }) => {
       setNotice('User created.');
       setMutationError(null);
       setShowAddUserModal(false);
-      usersQuery.refetch(); // Refresh list
+      usersQuery.refetch();
     } catch (err) {
       setMutationError(err);
     }
   };
 
-  // Handle updating a user (name and role; email/password are not editable)
   const handleUpdateUser = async (userId, updates) => {
     try {
       await adminRequest('PATCH', `/users/${userId}`, {
@@ -133,44 +119,40 @@ const AdminOverview = ({ mode = 'overview' }) => {
       setNotice('User updated.');
       setMutationError(null);
       setShowEditUserModal(false);
-      usersQuery.refetch(); // Refresh list
+      usersQuery.refetch();
     } catch (err) {
       setMutationError(err);
     }
   };
 
-  // Handle disabling a user
   const handleDisableUser = async (userId) => {
     try {
       await adminRequest('PATCH', `/users/${userId}`, { status: 'disabled' });
       setNotice('User disabled.');
       setMutationError(null);
-      usersQuery.refetch(); // Refresh list
+      usersQuery.refetch();
     } catch (err) {
       setMutationError(err);
     }
   };
 
-  // Handle deleting a user (confirmed via the delete modal; the server
-  // refuses with 409 when the user still owns videos or evaluations)
   const handleDeleteUser = async (userId) => {
     try {
       await adminRequest('DELETE', `/users/${userId}`);
       setNotice('User deleted.');
       setMutationError(null);
-      usersQuery.refetch(); // Refresh list
+      usersQuery.refetch();
     } catch (err) {
       setMutationError(err);
     }
   };
 
-  // Handle enabling a user
   const handleEnableUser = async (userId) => {
     try {
       await adminRequest('PATCH', `/users/${userId}`, { status: 'active' });
       setNotice('User enabled.');
       setMutationError(null);
-      usersQuery.refetch(); // Refresh list
+      usersQuery.refetch();
     } catch (err) {
       setMutationError(err);
     }
@@ -190,7 +172,6 @@ const AdminOverview = ({ mode = 'overview' }) => {
     }
   };
 
-  // AdminHeader actions remain available from every admin route.
   useEffect(() => {
     const handleAddUserAction = () => {
       setMutationError(null);
@@ -202,14 +183,12 @@ const AdminOverview = ({ mode = 'overview' }) => {
     };
   }, []);
 
-  // Focus moves into an opened dialog so keyboard users are not left behind.
   useEffect(() => {
     if (showAddUserModal) addDialogRef.current?.focus();
     else if (showEditUserModal) editDialogRef.current?.focus();
     else if (deleteTarget) deleteDialogRef.current?.focus();
   }, [showAddUserModal, showEditUserModal, deleteTarget]);
 
-  // Escape closes whichever dialog is open.
   useEffect(() => {
     if (!showAddUserModal && !showEditUserModal && !deleteTarget) return undefined;
     const onKey = (event) => {
@@ -222,8 +201,6 @@ const AdminOverview = ({ mode = 'overview' }) => {
     return () => document.removeEventListener('keydown', onKey);
   }, [showAddUserModal, showEditUserModal, deleteTarget]);
 
-  // Full-page spinner only before the first data arrives; later refetches
-  // keep the page rendered because useApiQuery preserves stale data.
   if (
     (showUsers && usersQuery.loading && !usersQuery.data) ||
     (showTrends && trendsQuery.loading && !trendsQuery.data) ||
@@ -264,9 +241,9 @@ const AdminOverview = ({ mode = 'overview' }) => {
       {showOverview && (
         <div className="stats-grid">
         <div className="stat-box">
-          <div className="stat-label">Active Accounts</div>
-          <div className="stat-value">{users.length}</div>
-          <div className="stat-change neutral">Registered accounts</div>
+          <div className="stat-label">Active accounts</div>
+          <div className="stat-value">{users.filter((u) => u.status === 'active').length}</div>
+          <div className="stat-change neutral">of {users.length} registered</div>
         </div>
         <div className="stat-box">
           <div className="stat-label">Trend Records</div>
@@ -283,13 +260,9 @@ const AdminOverview = ({ mode = 'overview' }) => {
           </div>
         </div>
         <div className="stat-box">
-          <div className="stat-label">Trend API Status</div>
-          <div className="stat-value stat-value-sm">
-            {trendApiOnline ? 'Online' : 'Unavailable'}
-          </div>
-          <div className={`stat-change ${trendApiOnline ? 'positive' : 'negative'}`}>
-            Trend database reachability
-          </div>
+          <div className="stat-label">Pending approval</div>
+          <div className="stat-value">{users.filter((u) => u.status === 'pending').length}</div>
+          <div className="stat-change neutral">New accounts waiting for review</div>
         </div>
         </div>
       )}
@@ -378,7 +351,9 @@ const AdminOverview = ({ mode = 'overview' }) => {
               <button
                 key={filter}
                 type="button"
-                className={`filter-btn ${statusFilter === filter ? 'active' : ''}`}
+                className={`pill${statusFilter === filter ? ' good' : ''}`}
+                aria-pressed={statusFilter === filter}
+                style={{ cursor: 'pointer' }}
                 onClick={() => setStatusFilter(filter)}
               >
                 {filter.charAt(0).toUpperCase() + filter.slice(1)}
@@ -386,8 +361,8 @@ const AdminOverview = ({ mode = 'overview' }) => {
             ))}
           </div>
 
-          <div className="users-table">
-            <table>
+          <div className="table-wrap">
+            <table className="users-table">
               <thead>
                 <tr>
                   <th scope="col">Name</th>
@@ -492,15 +467,8 @@ const AdminOverview = ({ mode = 'overview' }) => {
           </div>
           </section>
         )}
-        {showOverview && <section className="admin-section" id="system-logs">
-          <h2 className="section-title">System Logs</h2>
-          <p className="section-description">
-            No system log feed is available from the current admin API.
-          </p>
-        </section>}
       </div>
 
-      {/* Add User Modal */}
       {showAddUserModal && (
         <div className="modal-backdrop" onClick={() => setShowAddUserModal(false)}>
           <div
@@ -570,9 +538,7 @@ const AdminOverview = ({ mode = 'overview' }) => {
                     <option value="user">User</option>
                   </select>
                 </div>
-                {/* Submission failures (e.g. a duplicate email 409) must be
-                    readable inside the dialog — the page banner sits behind
-                    the modal backdrop. */}
+
                 {mutationError && (
                   <div className="modal-error" role="alert">
                     {toFriendlyError(mutationError)}
@@ -592,7 +558,6 @@ const AdminOverview = ({ mode = 'overview' }) => {
         </div>
       )}
 
-      {/* Edit User Modal */}
       {showEditUserModal && editUserData && (
         <div className="modal-backdrop" onClick={() => setShowEditUserModal(false)}>
           <div
@@ -650,8 +615,7 @@ const AdminOverview = ({ mode = 'overview' }) => {
                     <option value="user">User</option>
                   </select>
                 </div>
-                {/* Submission failures must be readable inside the dialog —
-                    the page banner sits behind the modal backdrop. */}
+
                 {mutationError && (
                   <div className="modal-error" role="alert">
                     {toFriendlyError(mutationError)}
@@ -671,7 +635,6 @@ const AdminOverview = ({ mode = 'overview' }) => {
         </div>
       )}
 
-      {/* Delete User Confirmation Modal */}
       {deleteTarget && (
         <div className="modal-backdrop" onClick={() => setDeleteTarget(null)}>
           <div

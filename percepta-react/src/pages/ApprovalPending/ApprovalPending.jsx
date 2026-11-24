@@ -1,11 +1,10 @@
 import { Link } from 'react-router-dom';
-import './ApprovalPending.css';
 
 const ApprovalPending = () => (
   <div className="approval-pending-page">
     <div className="approval-pending-card">
       <div className="approval-pending-logo">
-        <span className="logo-text">PERCE<span className="logo-accent">PTA</span></span>
+        <span className="logo-text">percepta<span className="logo-accent">.</span></span>
       </div>
       <div className="approval-pending-icon" aria-hidden="true">!</div>
       <h1>Account Pending Approval</h1>

@@ -1,7 +1,3 @@
-// REST client for the Percepta backend (see ../server). The browser never
-// talks to Supabase directly: every read and write goes through the API,
-// which authenticates the caller with an HTTP-only session cookie. No
-// credentials, tokens, or secrets are handled in this file.
 const BASE = import.meta.env.VITE_API_URL ?? '/api';
 
 export class ApiError extends Error {
@@ -16,7 +12,7 @@ export class ApiError extends Error {
 export const toFriendlyError = (err) => {
   if (err instanceof ApiError) return err.message;
   if (err?.message?.includes('Failed to fetch') || err?.message?.includes('NetworkError')) {
-    return 'Could not reach the Percepta API. Make sure the backend is running (cd server && npm run dev).';
+    return 'Could not reach the Percepta API. Check your connection and try again.';
   }
   return err?.message || 'Unexpected error.';
 };
@@ -36,7 +32,7 @@ const request = async (path, { method = 'GET', body } = {}) => {
     });
   } catch {
     throw new ApiError(
-      'Could not reach the Percepta API. Make sure the backend is running (cd server && npm run dev).'
+      'Could not reach the Percepta API. Check your connection and try again.'
     );
   }
 
@@ -127,3 +123,26 @@ export const deleteUserVideos = async () => {
   }
   return data.deleted;
 };
+
+export const analyzeVideoFile = async (videoId, file) => {
+  let response;
+  try {
+    response = await fetch(`${BASE}/videos/${videoId}/analyze`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': file.type || 'video/mp4' },
+      body: file,
+    });
+  } catch {
+    throw new ApiError('Could not reach the Percepta API.');
+  }
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new ApiError(data.error || `Video analysis failed (${response.status}).`, { status: response.status });
+  }
+  return data;
+};
+
+export const fetchAdminHealth = () => request('/admin/health');
+export const refreshTrends = () => request('/admin/trends/refresh', { method: 'POST' });
+export const fetchAdminAnalytics = () => request('/admin/analytics');

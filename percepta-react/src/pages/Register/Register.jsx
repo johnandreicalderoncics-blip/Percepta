@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
-import '../../styles/auth.css';
+import AuthAside from '../../components/AuthAside';
 
 const Register = () => {
   const navigate = useNavigate();
@@ -14,6 +14,7 @@ const Register = () => {
   });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [consent, setConsent] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -29,7 +30,6 @@ const Register = () => {
       return;
     }
 
-    // Additional password policy checks
     if (!/.*[A-Z].*/.test(formData.password)) {
       setError('Password must contain at least one uppercase letter');
       return;
@@ -51,19 +51,17 @@ const Register = () => {
       const { data: authData, error: authError } = await signUp(
         formData.email,
         formData.password,
-        formData.fullName
+        formData.fullName,
+        consent
       );
 
       if (authError) {
         setError(authError);
       } else {
-        if (authData?.user?.status === 'pending') {
-          navigate('/approval-pending');
-        } else {
-          navigate('/verify', {
-            state: { email: formData.email, devCode: authData?.devCode || null }
-          });
-        }
+
+        navigate('/verify', {
+          state: { email: formData.email, devCode: authData?.devCode || null }
+        });
       }
     } catch (err) {
       setError('An unexpected error occurred. Please try again.');
@@ -80,108 +78,53 @@ const Register = () => {
   };
 
   return (
-    <div className="auth-page">
-      <div className="auth-container">
-        <div className="auth-logo">
-          <span className="logo-text">PERCE<span className="logo-accent">PTA</span></span>
-        </div>
-
-        <div className="auth-card">
-          <h2 className="auth-title">Create your Account</h2>
-          <p className="auth-subtitle">Start analyzing your content today</p>
-
-          {error && (
-            <div className="form-error">
-              {error}
+    <div className="auth-split">
+      <AuthAside />
+      <main className="auth-main">
+        <div className="auth-container">
+          <div className="auth-card">
+            <div>
+              <h2 className="auth-title">Create an account</h2>
+              <p className="auth-subtitle">We email you a 6-digit code to confirm the address.</p>
             </div>
-          )}
-
-          <form onSubmit={handleSubmit} className="auth-form">
-            <div className="form-group">
-              <label htmlFor="fullName">Full Name</label>
-              <input
-                type="text"
-                id="fullName"
-                name="fullName"
-                placeholder="Enter your Full Name"
-                value={formData.fullName}
-                onChange={handleChange}
-                required
-              />
-            </div>
-
-            <div className="form-group">
-              <label htmlFor="email">Email</label>
-              <input
-                type="email"
-                id="email"
-                name="email"
-                placeholder="name@example.com"
-                value={formData.email}
-                onChange={handleChange}
-                required
-              />
-            </div>
-
-            <div className="form-group">
-              <label htmlFor="password">Password</label>
-              <input
-                type="password"
-                id="password"
-                name="password"
-                placeholder="Min. 8 letters, uppercase, 1 number"
-                value={formData.password}
-                onChange={handleChange}
-                required
-                minLength="8"
-              />
-            </div>
-
-            <div className="form-group">
-              <label htmlFor="confirmPassword">Confirm Password</label>
-              <input
-                type="password"
-                id="confirmPassword"
-                name="confirmPassword"
-                placeholder="Re-type your password"
-                value={formData.confirmPassword}
-                onChange={handleChange}
-                required
-              />
-            </div>
-
-            <button type="submit" className="btn-submit" disabled={loading}>
-              {loading ? 'Creating Account...' : 'Create Account'}
-            </button>
-          </form>
-
-          <p className="auth-switch">
-            Already have an account? <Link to="/" className="auth-link">Sign in</Link>
-          </p>
-        </div>
-
-        <div className="auth-info">
-          <div className="info-content">
-            <h3>Know where to post it before you go live.</h3>
-            <p>Upload your short-form video draft. Percepta checks its audio, captions, hashtags, and text overlays against the top 10 emerging trends in each category on TikTok and Instagram Reels, then tells you where to post it and what to change.</p>
-
-            <div className="info-stats">
-              <div className="info-stat">
-                <div className="info-text">
-                  <div className="info-number">10</div>
-                  <div className="info-label">Top trends per category</div>
-                </div>
+            {error && <div className="form-error" role="alert">{error}</div>}
+            <form onSubmit={handleSubmit} className="auth-form">
+              <div className="form-group">
+                <label htmlFor="fullName">Full name</label>
+                <input type="text" id="fullName" name="fullName" autoComplete="name" value={formData.fullName} onChange={handleChange} required />
               </div>
-              <div className="info-stat">
-                <div className="info-text">
-                  <div className="info-number">2</div>
-                  <div className="info-label">Platforms covered</div>
-                </div>
+              <div className="form-group">
+                <label htmlFor="email">Email</label>
+                <input type="email" id="email" name="email" autoComplete="email" value={formData.email} onChange={handleChange} required />
               </div>
-            </div>
+              <div className="form-group">
+                <label htmlFor="password">Password</label>
+                <input type="password" id="password" name="password" autoComplete="new-password" value={formData.password} onChange={handleChange} required minLength="8" aria-describedby="pw-hint" />
+                <span id="pw-hint" className="form-hint">At least 8 characters with an uppercase letter, a lowercase letter and a number.</span>
+              </div>
+              <div className="form-group">
+                <label htmlFor="confirmPassword">Confirm password</label>
+                <input type="password" id="confirmPassword" name="confirmPassword" autoComplete="new-password" value={formData.confirmPassword} onChange={handleChange} required />
+              </div>
+              <div className="privacy-notice" id="privacy-notice" tabIndex={0} aria-label="Privacy notice">
+                <strong>Privacy notice (Data Privacy Act of 2012, RA 10173)</strong>
+                <p>Percepta stores your name, email and a hash of your password. Videos you upload are processed to extract speech and on-screen text, then deleted; only the extracted text, scores, recommendations and a small thumbnail are kept in your history.</p>
+                <p>You can delete your analyses and your account at any time from Account settings. Data is used only to run Percepta and for the capstone evaluation.</p>
+              </div>
+              <label className="check-row">
+                <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} required aria-describedby="privacy-notice" />
+                <span>I have read the privacy notice and consent to Percepta processing my data as described.</span>
+              </label>
+              <button type="submit" className="btn-submit btn-block" disabled={loading || !consent}>
+                {loading ? 'Creating account…' : 'Create account'}
+              </button>
+            </form>
+            <p className="auth-switch">
+              Already have an account? <Link to="/" className="auth-link">Log in</Link>
+            </p>
           </div>
         </div>
-      </div>
+      </main>
     </div>
   );
 };

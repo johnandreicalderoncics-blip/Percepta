@@ -79,3 +79,41 @@ export const scoreWithTrendEngine = async (
   }
   return result;
 };
+
+export const analyzeWithTrendEngine = async (
+  { buffer, filename, caption },
+  { url, apiKey, fetchImpl = fetch, timeoutMs = 600_000 }
+) => {
+  if (!url || !apiKey) {
+    throw new ApiError(
+      503,
+      'Video analysis is not configured. Set TREND_SCORER_URL and TREND_SCORER_API_KEY on the Percepta server.'
+    );
+  }
+  const form = new FormData();
+  form.append('file', new Blob([buffer]), filename);
+  form.append('caption', caption || '');
+  let response;
+  try {
+    response = await fetchImpl(`${url}/analyze`, {
+      method: 'POST',
+      headers: { 'X-API-Key': apiKey },
+      body: form,
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (error) {
+    if (error?.name === 'TimeoutError' || error?.name === 'AbortError') {
+      throw new ApiError(504, 'Video analysis timed out. Try a shorter clip.');
+    }
+    throw new ApiError(503, 'The video-analysis service could not be reached.');
+  }
+  const body = await response.json().catch(() => null);
+  if (!response.ok) {
+    const status = response.status === 413 || response.status === 422 ? response.status : 502;
+    throw new ApiError(status, body?.detail || 'Video analysis failed.');
+  }
+  if (!body || typeof body.transcript !== 'string' || typeof body.onscreen_text !== 'string') {
+    throw new ApiError(502, 'Video analysis returned an invalid result.');
+  }
+  return body;
+};

@@ -10,9 +10,6 @@ export const useAuth = () => {
   return context;
 };
 
-// All auth calls go to the Percepta backend, which owns the session: the
-// token lives in an HTTP-only cookie that JavaScript can never read, so
-// nothing sensitive is kept in localStorage or passed through this context.
 const authFetch = async (path, { method = 'POST', body } = {}) => {
   const response = await fetch(`/api/auth${path}`, {
     method,
@@ -33,11 +30,11 @@ const authFetch = async (path, { method = 'POST', body } = {}) => {
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
-  const [session, setSession] = useState(null); // always null: the session lives in a cookie
+  const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // Ask the backend who this browser is. 401 means no valid session.
+
     const initSession = async () => {
       try {
         const data = await authFetch('/me', { method: 'GET' });
@@ -52,13 +49,11 @@ export const AuthProvider = ({ children }) => {
     initSession();
   }, []);
 
-  // Sign up with email and password. The response includes a devCode only
-  // when the backend runs with DEV_EXPOSE_OTP (no email provider in scope).
-  const signUp = async (email, password, fullName) => {
+  const signUp = async (email, password, fullName, consent) => {
     setLoading(true);
     try {
       const data = await authFetch('/register', {
-        body: { email, name: fullName, password },
+        body: { email, name: fullName, password, consent: consent === true },
       });
       return { data, error: null };
     } catch (error) {
@@ -69,7 +64,6 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  // Sign in with email and password; the backend sets the session cookie.
   const signIn = async (email, password) => {
     setLoading(true);
     try {
@@ -84,7 +78,6 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  // Sign out: invalidate the session server-side and clear the cookie.
   const signOut = async () => {
     setLoading(true);
     try {
@@ -100,8 +93,6 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  // Reset password request. The backend responds identically whether or not
-  // the email is registered (except a devCode in dev mode).
   const resetPassword = async (email) => {
     setLoading(true);
     try {
@@ -115,14 +106,11 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  // Password update is not implemented server-side yet (the backend has no
-  // password-change endpoint); this stays an honest stub.
   const updatePassword = async (_newPassword) => {
     const error = 'Password update requires old password verification - please use reset password flow instead';
     return { data: null, error };
   };
 
-  // Verify OTP: consumes the email_verify code and opens the session.
   const verifyOtp = async (email, token) => {
     setLoading(true);
     try {
@@ -137,7 +125,6 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  // Check if user is admin (role comes from the user_account table via /api).
   const isAdmin = () => {
     return user?.role === 'admin';
   };

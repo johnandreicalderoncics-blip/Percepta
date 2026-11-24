@@ -1,6 +1,5 @@
 import { Outlet } from 'react-router-dom';
 import Sidebar from './Sidebar';
-import './MainLayout.css';
 
 const MainLayout = () => (
   <div className="app-shell app-bg">

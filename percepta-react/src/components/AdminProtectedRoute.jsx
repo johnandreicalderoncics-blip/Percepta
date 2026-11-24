@@ -12,7 +12,6 @@ const AdminProtectedRoute = ({ children }) => {
     return <Navigate to="/" replace />;
   }
 
-  // Check if user has admin role (now stored in user_account table)
   const isAdmin = user?.role === 'admin';
 
   if (!isAdmin) {

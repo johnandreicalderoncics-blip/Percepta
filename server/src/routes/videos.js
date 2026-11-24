@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import express, { Router } from 'express';
 import { getDb } from '../db.js';
 import {
   ApiError,
@@ -9,12 +9,11 @@ import {
 } from '../http.js';
 import { requireAuth } from '../middleware/requireAuth.js';
 import { getConfig } from '../env.js';
-import { scoreWithTrendEngine } from '../trendScorer.js';
+import { analyzeWithTrendEngine, scoreWithTrendEngine } from '../trendScorer.js';
 
 const router = Router();
 const SCORABLE_PLATFORMS = new Set(['tiktok', 'instagram_reels']);
 
-// Splits "#a #b, c" style input into clean unique element values.
 const splitTags = (raw) => {
   const seen = new Set();
   for (const part of String(raw ?? '').split(/[\s,]+/)) {
@@ -33,8 +32,6 @@ const splitKeywords = (raw) => {
   return [...seen];
 };
 
-// Builds video_element rows for the creator-supplied metadata. Category ids
-// come from the metadata_category table, never assumed.
 const buildElementRows = async (db, videoId, { hashtags, keywords, audioTitle }) => {
   const { data: categories, error } = await db
     .from('metadata_category')
@@ -62,9 +59,7 @@ const buildElementRows = async (db, videoId, { hashtags, keywords, audioTitle })
   return rows;
 };
 
-// Deletes a video the user owns: elements first (FK-safety), then the video.
-// Returns a PostgREST error instead of throwing, for batch reporting.
-const deleteOwnedVideo = async (db, videoId, userId) => {
+export const deleteOwnedVideo = async (db, videoId, userId) => {
   const { error: elementError } = await db
     .from('video_element')
     .delete()
@@ -79,7 +74,6 @@ const deleteOwnedVideo = async (db, videoId, userId) => {
   return videoError ?? null;
 };
 
-// GET /api/videos — the signed-in user's videos with their elements.
 router.get(
   '/',
   requireAuth,
@@ -96,7 +90,6 @@ router.get(
   })
 );
 
-// POST /api/videos — persist an upload's record plus creator metadata.
 router.post(
   '/',
   requireAuth,
@@ -122,7 +115,7 @@ router.post(
         if (elementError) throw elementError;
       }
     } catch (elementError) {
-      // Don't leave an orphaned video row when its elements fail to save.
+
       await db.from('video').delete().eq('video_id', video.video_id);
       throw new ApiError(500, `Failed to save video elements: ${elementError.message}`);
     }
@@ -131,8 +124,59 @@ router.post(
   })
 );
 
-// POST /api/videos/:videoId/fit-score — score only a video owned by the
-// authenticated user. The Python API key stays between backend services.
+export const MAX_VIDEO_BYTES = 100 * 1024 * 1024;
+const VIDEO_TYPES = new Set(['video/mp4', 'video/quicktime', 'video/webm', 'video/x-m4v']);
+router.post(
+  '/:videoId/analyze',
+  requireAuth,
+  express.raw({ type: [...VIDEO_TYPES], limit: MAX_VIDEO_BYTES }),
+  asyncHandler(async (req, res) => {
+    const videoId = req.params.videoId;
+    if (!isUuid(videoId)) throw new ApiError(400, 'Invalid video id.');
+    if (!VIDEO_TYPES.has(String(req.headers['content-type']).split(';')[0])) {
+      throw new ApiError(415, 'Upload an MP4, MOV or WebM video.');
+    }
+    if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+      throw new ApiError(400, 'The video file is empty.');
+    }
+
+    const db = getDb();
+    const { data: video, error } = await db
+      .from('video')
+      .select('video_id, filename, caption')
+      .eq('video_id', videoId)
+      .eq('user_id', req.user.user_id)
+      .maybeSingle();
+    if (error) throw new ApiError(500, `Failed to load video: ${error.message}`);
+    if (!video) throw new ApiError(404, 'Video not found.');
+
+    const config = getConfig();
+
+    const result = await analyzeWithTrendEngine(
+      { buffer: req.body, filename: video.filename, caption: video.caption },
+      { url: config.trendScorerUrl, apiKey: config.trendScorerApiKey }
+    );
+
+    const { error: updateError } = await db
+      .from('video')
+      .update({
+        transcript: result.transcript,
+        onscreen_text: result.onscreen_text,
+        content_category: result.content_category,
+        sentiment: result.sentiment,
+      })
+      .eq('video_id', videoId);
+    if (updateError) throw new ApiError(500, `Failed to save analysis: ${updateError.message}`);
+
+    res.json({
+      transcript: result.transcript,
+      onscreen_text: result.onscreen_text,
+      content_category: result.content_category,
+      sentiment: result.sentiment,
+    });
+  })
+);
+
 router.post(
   '/:videoId/fit-score',
   requireAuth,
@@ -148,7 +192,7 @@ router.post(
     const db = getDb();
     const { data: video, error: videoError } = await db
       .from('video')
-      .select('video_id, caption, content_category')
+      .select('video_id, caption, content_category, transcript, onscreen_text')
       .eq('video_id', videoId)
       .eq('user_id', req.user.user_id)
       .maybeSingle();
@@ -182,6 +226,8 @@ router.post(
         video_id: video.video_id,
         caption: video.caption || '',
         content_category: video.content_category || 'uncategorized',
+        transcript: video.transcript || '',
+        onscreen_text: video.onscreen_text || '',
         audio_title: byCategory.audio[0] || null,
         hashtags: byCategory.hashtag.slice(0, 5),
         keywords: byCategory.keyword.slice(0, 5),
@@ -195,7 +241,6 @@ router.post(
   })
 );
 
-// DELETE /api/videos/:videoId — delete one of the user's own videos.
 router.delete(
   '/:videoId',
   requireAuth,
@@ -222,8 +267,6 @@ router.delete(
   })
 );
 
-// DELETE /api/videos — "Clear All": deletes every video the user owns.
-// Partial failures are reported honestly instead of pretending success.
 router.delete(
   '/',
   requireAuth,
