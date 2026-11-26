@@ -85,6 +85,46 @@ def normalize_value(value: str, category: ElementCategory | None = None) -> str:
     return normalized
 
 
+
+_AUDIO_SEPARATORS = (" — ", " - ", " – ")
+
+
+def _audio_title(value: str) -> str:
+    for sep in _AUDIO_SEPARATORS:
+        if sep in value:
+            return value.split(sep, 1)[0].strip()
+    return value
+
+
+_GENERIC_AUDIO = {
+    "original audio",
+    "original sound",
+    "orihinal na tunog",
+    "sonido original",
+    "som original",
+    "son original",
+    "audio original",
+    "suara asli",
+}
+
+
+def is_generic_audio(value: str) -> bool:
+    title = _audio_title(normalize_value(value or "", ElementCategory.AUDIO))
+    return title in _GENERIC_AUDIO or title.startswith("original sound") or title.startswith("original audio")
+
+
+def audio_matches(submitted: str, trend_value: str) -> bool:
+    if is_generic_audio(submitted) or is_generic_audio(trend_value):
+        return False
+    mine = normalize_value(submitted, ElementCategory.AUDIO)
+    theirs = normalize_value(trend_value, ElementCategory.AUDIO)
+    if not mine or not theirs:
+        return False
+    if mine == theirs:
+        return True
+    return _audio_title(mine) == _audio_title(theirs)
+
+
 def _first(item: Mapping[str, Any], *keys: str) -> Any:
     for key in keys:
         value = item.get(key)
@@ -265,9 +305,16 @@ _CAPTION_STOPWORDS = {
     "about",
     "after",
     "again",
+    "ako",
+    "all",
     "also",
     "and",
+    "ang",
+    "ano",
+    "any",
     "are",
+    "aren",
+    "bakit",
     "because",
     "been",
     "before",
@@ -275,28 +322,112 @@ _CAPTION_STOPWORDS = {
     "but",
     "can",
     "could",
+    "dapat",
+    "daw",
     "did",
+    "didn",
+    "din",
+    "dito",
+    "diyan",
     "does",
+    "doesn",
+    "don",
+    "doon",
+    "each",
+    "even",
+    "every",
     "for",
     "from",
+    "ganito",
+    "ganun",
     "get",
+    "gonna",
     "got",
+    "grabe",
+    "guys",
     "had",
     "has",
     "have",
+    "her",
     "here",
+    "him",
+    "hindi",
+    "his",
     "how",
+    "ikaw",
     "into",
+    "isn",
+    "ito",
+    "its",
+    "iyan",
+    "iyong",
     "just",
+    "kailan",
+    "kami",
+    "kapag",
+    "kasi",
+    "kaya",
+    "kayo",
+    "know",
+    "kung",
+    "lahat",
+    "lang",
+    "let",
+    "lets",
     "like",
+    "look",
+    "lot",
+    "lots",
+    "many",
+    "may",
+    "meron",
+    "mga",
     "more",
+    "much",
+    "naman",
+    "namin",
+    "natin",
+    "need",
+    "nga",
+    "nila",
+    "ninyo",
+    "nito",
+    "niya",
+    "niyo",
     "not",
     "now",
+    "nyo",
     "off",
+    "okay",
+    "one",
+    "only",
+    "opo",
     "our",
     "out",
+    "paano",
+    "pala",
+    "para",
+    "pero",
+    "raw",
+    "really",
+    "rin",
+    "saan",
+    "sana",
+    "see",
     "she",
+    "should",
+    "sila",
+    "sino",
+    "siya",
+    "sobra",
+    "some",
+    "still",
+    "sya",
+    "talaga",
+    "tapos",
+    "tayo",
     "that",
+    "thats",
     "the",
     "their",
     "them",
@@ -304,20 +435,61 @@ _CAPTION_STOPWORDS = {
     "there",
     "these",
     "they",
+    "thing",
+    "things",
     "this",
     "those",
+    "three",
     "too",
+    "two",
+    "very",
+    "via",
+    "wala",
+    "wanna",
+    "want",
     "was",
+    "wasn",
     "were",
     "what",
     "when",
     "where",
     "which",
     "who",
+    "why",
     "will",
     "with",
+    "won",
+    "would",
+    "yan",
+    "yes",
+    "yet",
     "you",
     "your",
+    "yung",
+}
+
+
+_WEAK_SINGLE_WORDS = {
+    "best",
+    "big",
+    "day",
+    "first",
+    "free",
+    "full",
+    "good",
+    "great",
+    "last",
+    "made",
+    "make",
+    "makes",
+    "making",
+    "new",
+    "nice",
+    "small",
+    "time",
+    "today",
+    "top",
+    "way",
 }
 
 
@@ -331,11 +503,13 @@ def extract_caption_keywords(caption: str, *, limit: int = 5) -> tuple[str, ...]
     if not tokens or limit <= 0:
         return ()
 
-    candidates: Counter[str] = Counter(tokens)
+    candidates: Counter[str] = Counter(t for t in tokens if t not in _WEAK_SINGLE_WORDS)
     first_seen: dict[str, int] = {}
     for index, token in enumerate(tokens):
         first_seen.setdefault(token, index)
     for index in range(len(tokens) - 1):
+        if tokens[index] in _WEAK_SINGLE_WORDS and tokens[index + 1] in _WEAK_SINGLE_WORDS:
+            continue
         phrase = f"{tokens[index]} {tokens[index + 1]}"
         candidates[phrase] += 1
         first_seen.setdefault(phrase, index)
@@ -350,6 +524,31 @@ def extract_caption_keywords(caption: str, *, limit: int = 5) -> tuple[str, ...]
         ),
     )
     return tuple(ranked[:limit])
+
+
+def complete_keywords(
+    creator_keywords: Sequence[str], sources: Sequence[str], *, limit: int = 5
+) -> tuple[str, ...]:
+    chosen: list[str] = []
+    seen: set[str] = set()
+
+    def add(value: str) -> None:
+        norm = normalize_value(value, ElementCategory.KEYWORD)
+        if norm and norm not in seen and len(chosen) < limit:
+            seen.add(norm)
+            chosen.append(value.strip())
+
+    for value in creator_keywords:
+        add(value)
+    for text in sources:
+        if len(chosen) >= limit:
+            break
+        without_hashtags = re.sub(r"(?<!\w)#[\w]+", " ", text or "", flags=re.UNICODE)
+        for token in re.findall(r"[^\W_]+", without_hashtags, flags=re.UNICODE):
+            word = token.casefold()
+            if len(word) >= 3 and word not in _CAPTION_STOPWORDS and word not in _WEAK_SINGLE_WORDS and not word.isdigit():
+                add(word)
+    return tuple(chosen)
 
 
 def normalize_post(

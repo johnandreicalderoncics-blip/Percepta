@@ -31,7 +31,7 @@ def post(
     platform: Platform = Platform.TIKTOK,
     hashtags: tuple[str, ...] = ("#food",),
     keywords: tuple[str, ...] = ("meal prep",),
-    audio_title: str | None = "Original sound",
+    audio_title: str | None = "Pasilyo",
 ) -> VideoPost:
     return VideoPost(
         platform=platform,
@@ -90,7 +90,7 @@ def test_compute_daily_frequencies_counts_each_post_once_per_element():
 
     assert by_key[(ElementCategory.HASHTAG, "food")] == 6
     assert by_key[(ElementCategory.KEYWORD, "meal prep")] == 5
-    assert by_key[(ElementCategory.AUDIO, "original sound")] == 6
+    assert by_key[(ElementCategory.AUDIO, "pasilyo")] == 6
 
 
 def test_frequency_engine_rejects_incomplete_samples():
@@ -225,7 +225,7 @@ async def test_fit_score_matches_exact_elements_and_judges_keywords():
     post_to_score = post("score", hashtags=("#Food", "offtrend"))
     active = [
         trend(ElementCategory.HASHTAG, "food"),
-        trend(ElementCategory.AUDIO, "original SOUND"),
+        trend(ElementCategory.AUDIO, "PASILYO"),
         trend(ElementCategory.KEYWORD, "meal planning"),
         trend(
             ElementCategory.HASHTAG,
@@ -260,3 +260,95 @@ async def test_fit_score_is_not_produced_below_three_elements():
 
 def test_normalization_used_for_history_keys_matches_collected_values():
     assert normalize_value("#Food", ElementCategory.HASHTAG) == "food"
+
+
+def _key(value):
+    return (Platform.TIKTOK, ElementCategory.AUDIO, normalize_value(value, ElementCategory.AUDIO))
+
+
+def _rank_with_history(today, history):
+    return rank_active_trends(
+        [frequency(ElementCategory.AUDIO, value, count) for value, count in today],
+        previous_frequencies=history[0],
+        minimum_occurrences=5,
+        history=history,
+        daily_minimum=2,
+        stability_min_days=2,
+    )
+
+
+def test_stability_rule_requires_repeat_days_and_five_total():
+    ranked = _rank_with_history(
+        [("Sound A", 2), ("Sound B", 3), ("Sound C", 5), ("Sound D", 1), ("Sound G", 2)],
+        [{_key("Sound B"): 2.0, _key("Sound G"): 3.0}, {}],
+    )
+    values = {t.value for t in ranked}
+    assert "Sound A" not in values
+    assert "Sound B" in values
+    assert "Sound C" in values
+    assert "Sound D" not in values
+    assert "Sound G" not in values
+
+
+def test_stability_rule_counts_two_days_back():
+    ranked = _rank_with_history(
+        [("Sound E", 2)],
+        [{}, {_key("Sound E"): 3.0}],
+    )
+    assert [t.value for t in ranked] == ["Sound E"]
+
+
+def test_two_today_and_two_yesterday_is_not_enough():
+    ranked = _rank_with_history(
+        [("Sound F", 2)],
+        [{_key("Sound F"): 2.0}, {}],
+    )
+    assert ranked == ()
+
+
+def test_audio_matches_on_title_without_artist():
+    from percepta.models import audio_matches
+
+    assert audio_matches("Guzarish", "guzarish — satinder sartaaj")
+    assert audio_matches("guzarish — satinder sartaaj", "Guzarish — Satinder Sartaaj")
+    assert not audio_matches("Ambiance", "guzarish — satinder sartaaj")
+
+
+@pytest.mark.asyncio
+async def test_score_records_which_trend_each_element_matched():
+    trends = [
+        ActiveTrend(Platform.TIKTOK, ElementCategory.AUDIO, "Guzarish — Satinder Sartaaj", 5, 5.0, None, True, COLLECTED_ON),
+        ActiveTrend(Platform.TIKTOK, ElementCategory.HASHTAG, "food", 5, 5.0, None, True, COLLECTED_ON),
+    ]
+    score = await score_platform_fit(
+        post("p", hashtags=("#food", "#other"), keywords=("meal prep",), audio_title="guzarish"),
+        trends,
+        keyword_matcher=NeverMatch(),
+    )
+    matched = {(r.category, r.matched_trend) for r in score.element_results if r.matched}
+    assert (ElementCategory.AUDIO, "Guzarish — Satinder Sartaaj") in matched
+    assert (ElementCategory.HASHTAG, "food") in matched
+    assert score.matched_elements == 2
+
+
+def test_complete_keywords_fills_from_caption_then_transcript_then_ocr():
+    from percepta.models import complete_keywords
+
+    result = complete_keywords(
+        ["bazaar"],
+        ["", "Hi guys, handmade charms sa bazaar namin", "SALE keychain"],
+    )
+    assert result == ("bazaar", "handmade", "charms", "sale", "keychain")
+
+
+def test_generic_original_audio_is_never_a_trend_or_match():
+    from percepta.models import audio_matches
+
+    ranked = rank_active_trends(
+        [frequency(ElementCategory.AUDIO, "original audio — androosgameplay", 9),
+         frequency(ElementCategory.AUDIO, "Guzarish — Satinder", 6)],
+        previous_frequencies=None,
+        minimum_occurrences=5,
+    )
+    assert [t.value for t in ranked] == ["Guzarish — Satinder"]
+    assert not audio_matches("pasilyo", "original sound — someone")

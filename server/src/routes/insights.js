@@ -5,6 +5,13 @@ import { requireAuth } from '../middleware/requireAuth.js';
 
 const router = Router();
 
+export const toPlatformId = (name) => {
+  const key = String(name || '').toLowerCase();
+  if (key.includes('tiktok')) return 'tiktok';
+  if (key.includes('instagram')) return 'instagram_reels';
+  return null;
+};
+
 export const asList = (value) => (Array.isArray(value) ? value : value ? [value] : []);
 
 const fetchUserRecommendations = async (userId) => {
@@ -20,13 +27,29 @@ const fetchUserRecommendations = async (userId) => {
   const { data, error } = await db
     .from('evaluation')
     .select(
-      'evaluation_id, computed_at, llm_model, llm_temperature, prompt_version, video:video(video_id, filename, uploaded_at), recommendation:recommendation(recommendation_id, suggested_title, suggested_caption, feedback_text, items:recommendation_item(item_id, history_id, replaces_element_id, trend:trend_history(value, tgr, rank, category:metadata_category(name))))'
+      'evaluation_id, trend_run_id, computed_at, llm_model, llm_temperature, prompt_version, video:video(video_id, filename, uploaded_at), recommendation:recommendation(recommendation_id, suggested_title, suggested_caption, feedback_text, items:recommendation_item(item_id, history_id, replaces_element_id, trend:trend_history(value, tgr, rank, category:metadata_category(name))))'
     )
     .in('video_id', videoIds)
     .order('computed_at', { ascending: false });
   if (error) throw new ApiError(500, `Failed to load recommendations: ${error.message}`);
+
+  const runIds = [...new Set(data.map((e) => e.trend_run_id).filter(Boolean))];
+  const platformByRun = new Map();
+  if (runIds.length > 0) {
+    const [{ data: runs, error: runError }, { data: platforms, error: platformError }] = await Promise.all([
+      db.from('collection_run').select('run_id, platform_id').in('run_id', runIds),
+      db.from('platform').select('platform_id, name'),
+    ]);
+    if (runError || platformError) {
+      throw new ApiError(500, `Failed to load platforms: ${(runError || platformError).message}`);
+    }
+    const nameById = new Map(platforms.map((p) => [p.platform_id, p.name]));
+    for (const run of runs) platformByRun.set(run.run_id, toPlatformId(nameById.get(run.platform_id)));
+  }
+
   return data.map((evaluation) => ({
     ...evaluation,
+    platform: platformByRun.get(evaluation.trend_run_id) || null,
     recommendation: asList(evaluation.recommendation),
   }));
 };

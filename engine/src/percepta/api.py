@@ -15,7 +15,7 @@ from percepta.config import Settings, SettingsError
 from percepta.engine import score_platform_fit
 from percepta import extract as extraction
 from percepta.grok import GrokError, GrokKeywordMatcher, classify_video
-from percepta.models import Platform, normalize_post
+from percepta.models import Platform, complete_keywords, normalize_post
 from percepta.recommendations import RecommendationError, generate_recommendations, save_recommendation
 from percepta.supabase import SupabaseError, SupabaseRepository
 
@@ -139,6 +139,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=401, detail="Invalid API key")
 
         now = datetime.now(UTC)
+        evaluated_keywords = complete_keywords(
+            request.keywords,
+            [request.caption, request.transcript, request.onscreen_text],
+        )
         normalized = normalize_post(
             {
                 "id": str(request.video_id),
@@ -146,7 +150,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "caption": request.caption,
                 "audioTitle": request.audio_title,
                 "hashtags": request.hashtags,
-                "keywords": request.keywords,
+                "keywords": list(evaluated_keywords),
                 "contentCategory": request.content_category,
             },
             request.platform,
@@ -184,6 +188,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             )
 
 
+            platform_trends = [t for t in active_trends if t.platform == request.platform]
+            trend_date = max((t.collected_on for t in platform_trends), default=None)
+            latest_failed = await repository.latest_run_failed(request.platform)
+            stale = trend_date is None or (now.date() - trend_date).days > 1 or latest_failed
+
             recommendation, recommendation_error = await _recommend(
                 video_id=str(request.video_id),
                 platform=request.platform,
@@ -192,7 +201,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     "caption": request.caption,
                     "audio_title": request.audio_title,
                     "hashtags": request.hashtags,
-                    "keywords": request.keywords,
+                    "keywords": list(evaluated_keywords),
                     "content_category": request.content_category,
                     "transcript": request.transcript[:4000],
                     "onscreen_text": request.onscreen_text[:2000],
@@ -217,6 +226,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 ],
                 "recommendation": recommendation,
                 "recommendation_error": recommendation_error,
+                "evaluated_keywords": list(evaluated_keywords),
+                "trend_date": trend_date.isoformat() if trend_date else None,
+                "stale": stale,
+                "elements": [
+                    {
+                        "category": r.category.value,
+                        "value": r.value,
+                        "matched": r.matched,
+                        "matched_trend": r.matched_trend,
+                        "matched_status": r.matched_status,
+                        "matched_tgr": r.matched_tgr,
+                    }
+                    for r in score.element_results
+                ],
             }
         except SettingsError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
@@ -261,7 +284,10 @@ async def _recommend(
         "suggested_title": result.suggested_title,
         "suggested_caption": result.suggested_caption,
         "feedback_text": result.feedback_text,
-        "items": [{"category": item.category, "value": item.value} for item in result.items],
+        "items": [
+            {"category": item.category, "value": item.value, "replaces": item.replaces, "reason": item.reason}
+            for item in result.items
+        ],
     }, None
 
 

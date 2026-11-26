@@ -6,6 +6,8 @@ from datetime import date
 from typing import Mapping, Protocol, Sequence
 
 from percepta.models import (
+    audio_matches,
+    is_generic_audio,
     ElementCategory,
     Platform,
     TrendFrequency,
@@ -44,6 +46,17 @@ class PlatformFitScore:
     total_elements: int
     score: float
     category_scores: tuple[CategoryFitScore, ...]
+    element_results: tuple["ElementResult", ...] = ()
+
+
+@dataclass(frozen=True)
+class ElementResult:
+    category: ElementCategory
+    value: str
+    matched: bool
+    matched_trend: str | None
+    matched_status: str | None = None
+    matched_tgr: float | None = None
 
 
 class KeywordMatcher(Protocol):
@@ -91,12 +104,37 @@ def compute_daily_frequencies(
     )
 
 
+def is_eligible(
+    count: int,
+    per_hundred: float,
+    key: TrendKey,
+    *,
+    minimum_occurrences: int,
+    history: Sequence[Mapping[TrendKey, float] | None] | None,
+    daily_minimum: int | None,
+    stability_min_days: int,
+) -> bool:
+    if history is None or daily_minimum is None:
+        return count >= minimum_occurrences
+    if count < daily_minimum:
+        return False
+    if count >= minimum_occurrences:
+        return True
+    prior = [day.get(key, 0.0) for day in history if day]
+    days_present = 1 + sum(1 for value in prior if value > 0)
+    window_total = per_hundred + sum(prior)
+    return days_present >= stability_min_days and window_total >= minimum_occurrences
+
+
 def rank_active_trends(
     frequencies: Sequence[TrendFrequency],
     *,
     previous_frequencies: Mapping[TrendKey, float] | None,
     minimum_occurrences: int = 5,
     limit_per_category: int = 10,
+    history: Sequence[Mapping[TrendKey, float] | None] | None = None,
+    daily_minimum: int | None = None,
+    stability_min_days: int = 2,
 ) -> tuple[ActiveTrend, ...]:
     if minimum_occurrences <= 0 or limit_per_category <= 0:
         raise ValueError("minimum_occurrences and limit_per_category must be positive")
@@ -109,7 +147,7 @@ def rank_active_trends(
             or frequency.frequency > frequency.sample_size
         ):
             raise ValueError("trend frequency must be between zero and sample size")
-        if frequency.frequency < minimum_occurrences:
+        if frequency.category == ElementCategory.AUDIO and is_generic_audio(frequency.value):
             continue
         current_relative = frequency.frequency / frequency.sample_size * 100
         key = (
@@ -117,6 +155,16 @@ def rank_active_trends(
             frequency.category,
             normalize_value(frequency.value, frequency.category),
         )
+        if not is_eligible(
+            frequency.frequency,
+            current_relative,
+            key,
+            minimum_occurrences=minimum_occurrences,
+            history=history,
+            daily_minimum=daily_minimum,
+            stability_min_days=stability_min_days,
+        ):
+            continue
         previous = (
             previous_frequencies.get(key)
             if previous_frequencies is not None
@@ -176,26 +224,49 @@ async def score_platform_fit(
 
     matched_by_category: Counter[ElementCategory] = Counter()
     total_by_category: Counter[ElementCategory] = Counter()
+    results: list[ElementResult] = []
     for element in elements:
         total_by_category[element.category] += 1
         element_value = element.normalized_value
         candidates = trends_by_category.get(element.category, ())
+        matched_trend: str | None = None
         if element.category == ElementCategory.KEYWORD:
-            matched = (
-                await keyword_matcher.matches_any(
-                    element_value, [trend.value for trend in candidates]
-                )
-                if candidates
-                else False
+            values = [trend.value for trend in candidates]
+            if not values:
+                matched = False
+            elif hasattr(keyword_matcher, "match"):
+                matched_trend = await keyword_matcher.match(element_value, values)
+                matched = matched_trend is not None
+            else:
+                matched = await keyword_matcher.matches_any(element_value, values)
+        elif element.category == ElementCategory.AUDIO:
+            matched_trend = next(
+                (t.value for t in candidates if audio_matches(element.value, t.value)), None
             )
+            matched = matched_trend is not None
         else:
-            matched = any(
-                element_value
-                == normalize_value(trend.value, trend.category)
-                for trend in candidates
+            matched_trend = next(
+                (
+                    t.value
+                    for t in candidates
+                    if element_value == normalize_value(t.value, t.category)
+                ),
+                None,
             )
+            matched = matched_trend is not None
         if matched:
             matched_by_category[element.category] += 1
+        trend_obj = next((t for t in candidates if t.value == matched_trend), None) if matched_trend else None
+        results.append(
+            ElementResult(
+                element.category,
+                element.value,
+                matched,
+                matched_trend,
+                ("New" if trend_obj.is_new else "Growing") if trend_obj else None,
+                trend_obj.growth_rate_percent if trend_obj else None,
+            )
+        )
 
     category_scores = tuple(
         CategoryFitScore(
@@ -216,4 +287,5 @@ async def score_platform_fit(
         total_elements=total_count,
         score=matched_count / total_count * 100,
         category_scores=category_scores,
+        element_results=tuple(results),
     )

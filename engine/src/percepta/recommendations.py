@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import json
+import os
 import logging
 import re
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -29,6 +30,8 @@ class RecommendationItem:
     replaces_element_id: str | None
     category: str = ""
     value: str = ""
+    replaces: str | None = None
+    reason: str = ""
 
 
 @dataclass(frozen=True)
@@ -51,20 +54,22 @@ class TrendCandidate:
 
 
 CANDIDATES_PER_CATEGORY = 5
-MAX_ITEMS = 15
-MAX_PER_CATEGORY = 5
+def max_per_category() -> int:
+    try:
+        return max(1, int(os.environ.get("MAX_SUGGESTIONS_PER_CATEGORY") or 3))
+    except ValueError:
+        return 3
 
 
 def cap_items(candidates: list["TrendCandidate"]) -> list["TrendCandidate"]:
+    limit = max_per_category()
     counts: dict[str, int] = {}
     kept: list[TrendCandidate] = []
     for c in candidates:
-        if counts.get(c.category, 0) >= MAX_PER_CATEGORY:
+        if counts.get(c.category, 0) >= limit:
             continue
         counts[c.category] = counts.get(c.category, 0) + 1
         kept.append(c)
-        if len(kept) >= MAX_ITEMS:
-            break
     return kept
 _HASHTAG_RE = re.compile(r"(?<![\w&])#[\w\u00C0-\u024F]+")
 
@@ -111,7 +116,10 @@ async def generate_recommendations(
     try:
         base_url, model = settings.require_recommendation_llm()
     except SettingsError:
-        return _generate_fallback_recommendations(video_id, platform, fit_score, video_metadata, candidates)
+        return assign_replacements(
+            _generate_fallback_recommendations(video_id, platform, fit_score, video_metadata, candidates),
+            fit_score,
+        )
 
     prompt = _build_prompt(platform, fit_score, video_metadata, candidates)
     try:
@@ -122,10 +130,13 @@ async def generate_recommendations(
             prompt=prompt,
             http_client=http_client,
         )
-        return _parse_response(response, candidates)
+        return assign_replacements(_parse_response(response, candidates), fit_score)
     except RecommendationError as exc:
         logger.warning("Grok recommendation failed for video %s, using fallback: %s", video_id, exc)
-        return _generate_fallback_recommendations(video_id, platform, fit_score, video_metadata, candidates)
+        return assign_replacements(
+            _generate_fallback_recommendations(video_id, platform, fit_score, video_metadata, candidates),
+            fit_score,
+        )
 
 
 async def _fetch_trend_candidates(
@@ -239,6 +250,12 @@ def _parse_response(response: dict[str, Any], candidates: list[TrendCandidate]) 
     )
 
 
+def trend_reason(candidate: TrendCandidate) -> str:
+    if candidate.tgr is None:
+        return "New"
+    return f"rising, TGR {candidate.tgr:+.0f}%"
+
+
 def _item(candidate: TrendCandidate) -> RecommendationItem:
     return RecommendationItem(
         item_id=str(uuid.uuid4()),
@@ -246,7 +263,47 @@ def _item(candidate: TrendCandidate) -> RecommendationItem:
         replaces_element_id=None,
         category=candidate.category,
         value=candidate.value,
+        reason=trend_reason(candidate),
     )
+
+
+def assign_replacements(result: RecommendationResult, fit_score: PlatformFitScore) -> RecommendationResult:
+    off_trend: dict[str, list[str]] = {}
+    for element in getattr(fit_score, "element_results", ()) or ():
+        if not element.matched:
+            off_trend.setdefault(element.category.value, []).append(element.value)
+    used: dict[str, int] = {}
+    items = []
+    for item in result.items:
+        pool = off_trend.get(item.category, [])
+        index = used.get(item.category, 0)
+        replaces = pool[index] if index < len(pool) else None
+        used[item.category] = index + 1
+        items.append(replace(item, replaces=replaces))
+    return replace(result, items=items)
+
+
+async def _creator_element_ids(repo: SupabaseRepository, video_id: str) -> dict[tuple[str, str], str]:
+    try:
+        elements = (await repo._request(
+            "GET", "/video_element",
+            params={"video_id": f"eq.{video_id}", "select": "element_id,value,category_id"},
+        )).json()
+        categories = (await repo._request(
+            "GET", "/metadata_category", params={"select": "category_id,name"},
+        )).json()
+    except SupabaseError:
+        return {}
+    names = {c["category_id"]: str(c["name"]).lower() for c in categories}
+    mapping: dict[tuple[str, str], str] = {}
+    for e in elements:
+        name = names.get(e["category_id"])
+        try:
+            category = ElementCategory(name)
+        except ValueError:
+            continue
+        mapping[(name, normalize_value(str(e["value"]), category))] = str(e["element_id"])
+    return mapping
 
 
 async def save_recommendation(
@@ -290,7 +347,7 @@ async def save_recommendation(
 
 
         await repo.save_match_results(
-            result.evaluation_id, video_id, platform
+            result.evaluation_id, video_id, platform, fit_score.element_results
         )
 
 
@@ -306,17 +363,23 @@ async def save_recommendation(
 
 
         if result.items:
+            element_ids = await _creator_element_ids(repo, video_id)
             seen: set[str] = set()
             items_data = []
             for item in result.items:
                 if not item.history_id or item.history_id in seen:
                     continue
                 seen.add(item.history_id)
+                replaces_id = item.replaces_element_id
+                if replaces_id is None and item.replaces:
+                    replaces_id = element_ids.get(
+                        (item.category, normalize_value(item.replaces, ElementCategory(item.category)))
+                    )
                 items_data.append({
                     "item_id": item.item_id,
                     "recommendation_id": result.recommendation_id,
                     "history_id": item.history_id,
-                    "replaces_element_id": item.replaces_element_id,
+                    "replaces_element_id": replaces_id,
                 })
             if items_data:
                 r = await repo._client.post("/recommendation_item", headers=headers, json=items_data)

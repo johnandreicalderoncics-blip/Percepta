@@ -164,3 +164,17 @@ def test_actor_music_title_and_artist_fields_are_normalized():
 def test_element_normalization_is_casefolded_and_category_aware():
     assert normalize_value("#Café   Time", ElementCategory.HASHTAG) == "café time"
     assert normalize_value("Café   Time", ElementCategory.KEYWORD) == "café time"
+
+
+def test_caption_keywords_skip_filler_words_but_keep_phrases():
+    from percepta.models import extract_caption_keywords
+
+    keywords = extract_caption_keywords(
+        "All the small things para sa mga small business, make it today lahat"
+    )
+    assert "all" not in keywords
+    assert "small" not in keywords
+    assert "para" not in keywords
+    assert "make" not in keywords
+    assert "today" not in keywords
+    assert "small business" in keywords

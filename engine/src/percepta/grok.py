@@ -41,19 +41,23 @@ class GrokKeywordMatcher:
     async def matches_any(
         self, keyword: str, active_trends: Sequence[str]
     ) -> bool:
+        return await self.match(keyword, active_trends) is not None
+
+    async def match(self, keyword: str, active_trends: Sequence[str]) -> str | None:
         if not active_trends:
-            return False
-
-
+            return None
         try:
-            return await self._matches_any_grok(keyword, active_trends)
+            indices = await self._matching_indices(keyword, active_trends)
+            return active_trends[indices[0]] if indices else None
         except _GrokNetworkError as exc:
             logger.warning("Grok keyword matching failed, falling back to exact match: %s", exc)
-            return self._matches_any_exact(keyword, active_trends)
+            norm = normalize_value(keyword)
+            return next((t for t in active_trends if normalize_value(t) == norm), None)
 
-    async def _matches_any_grok(
+
+    async def _matching_indices(
         self, keyword: str, active_trends: Sequence[str]
-    ) -> bool:
+    ) -> list[int]:
         api_key = self.settings.require_xai()
         try:
             response = await self._client.post(
@@ -115,7 +119,7 @@ class GrokKeywordMatcher:
             )
         ):
             raise GrokError("Grok returned invalid matching trend indices")
-        return bool(indices)
+        return indices
 
     def _matches_any_exact(self, keyword: str, active_trends: Sequence[str]) -> bool:
         norm_keyword = normalize_value(keyword)

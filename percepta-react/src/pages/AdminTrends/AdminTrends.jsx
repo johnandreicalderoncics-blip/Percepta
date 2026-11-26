@@ -16,11 +16,36 @@ const SORTS = {
   count: (a, b) => b.count - a.count,
 };
 
+const wilson = (count, n) => {
+  if (!n || count == null) return null;
+  const z = 1.96;
+  const p = count / n;
+  const denom = 1 + (z * z) / n;
+  const centre = (p + (z * z) / (2 * n)) / denom;
+  const half = (z * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n))) / denom;
+  return [Math.max(0, centre - half) * 100, Math.min(1, centre + half) * 100];
+};
+
+const uncertainSet = (items, sampleSize, limit = 10) => {
+  const flagged = new Set();
+  if (items.length < limit) return flagged;
+  const ranked = [...items].sort((a, b) => a.id - b.id);
+  const boundary = wilson(ranked[ranked.length - 1].count, sampleSize);
+  if (!boundary) return flagged;
+  for (const t of ranked.slice(-3, -1)) {
+    const ci = wilson(t.count, sampleSize);
+    if (ci && ci[0] <= boundary[1]) flagged.add(t.id);
+  }
+  if (flagged.size) flagged.add(ranked[ranked.length - 1].id);
+  return flagged;
+};
+
 const formatDate = (value) =>
   value ? new Date(value).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }) : '—';
 
 const TrendColumn = ({ label, items, sampleSize, sort, onSort, prefix }) => {
   const sorted = [...items].sort(SORTS[sort]);
+  const uncertain = uncertainSet(items, sampleSize);
   const header = (key, text) => (
     <th scope="col" className="sortable" aria-sort={sort === key ? (key === 'rank' ? 'ascending' : 'descending') : 'none'}
       onClick={() => onSort(key)}>{text}</th>
@@ -32,7 +57,7 @@ const TrendColumn = ({ label, items, sampleSize, sort, onSort, prefix }) => {
         <span className="pill">{items.length}/10</span>
       </div>
       {items.length === 0 ? (
-        <p className="empty-state">No active trends in this category.</p>
+        <p className="empty-state">No item met the occurrence threshold in this category today.</p>
       ) : (
         <table className="trend-table">
           <thead>
@@ -44,7 +69,12 @@ const TrendColumn = ({ label, items, sampleSize, sort, onSort, prefix }) => {
               return (
                 <tr key={`${t.id}-${t.value}`}>
                   <td className="mono rank">{t.id}</td>
-                  <td className="value">{prefix}{prefix ? String(t.value).replace(/^#/, '') : t.value}</td>
+                  <td className="value">{prefix}{prefix ? String(t.value).replace(/^#/, '') : t.value}{uncertain.has(t.id) && (
+                    <span className="pill warn" style={{ marginLeft: 6, fontSize: 9.5, padding: '0 6px' }}
+                      title={(() => { const ci = wilson(t.count, sampleSize); return ci ? `95% Wilson interval ${ci[0].toFixed(1)}%–${ci[1].toFixed(1)}%, overlaps the #10 cut-off` : ''; })()}>
+                      Ranking uncertain
+                    </span>
+                  )}</td>
                   <td className="mono">{t.tgr == null ? <span className="pill good">New</span> : `${t.tgr >= 0 ? '+' : ''}${Number(t.tgr).toFixed(1)}%`}</td>
                   <td>
                     <div className="share" title={`${t.count} of ${sampleSize ?? '?'} sampled posts`}>
@@ -102,6 +132,7 @@ const AdminTrends = () => {
         <div>
           <h2 className="section-title" style={{ margin: 0 }}>Active emerging trends</h2>
           <p className="section-description">Top ten per category and platform, ranked by Trend Growth Rate. Collected daily at 23:00 PHT.</p>
+          <p className="form-hint" style={{ marginTop: 4 }}>Ranking uncertain: near the #10 cut-off and statistically indistinguishable from it (95% Wilson interval).</p>
         </div>
         <div className="trends-toolbar-actions">
           <div className="segmented" role="group" aria-label="Platform">

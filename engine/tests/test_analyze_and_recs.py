@@ -131,7 +131,7 @@ async def test_recommend_returns_items_or_error(monkeypatch):
     monkeypatch.setattr(api_module, "save_recommendation", ok_save)
     rec, err = await api_module._recommend("v", Platform.TIKTOK, score, {}, Settings.from_env({}))
     assert err is None
-    assert rec["items"] == [{"category": "hashtag", "value": "negosyo"}]
+    assert rec["items"] == [{"category": "hashtag", "value": "negosyo", "replaces": None, "reason": ""}]
 
     async def bad_save(**_):
         raise RuntimeError("insert failed")
@@ -141,10 +141,33 @@ async def test_recommend_returns_items_or_error(monkeypatch):
     assert rec is None and "insert failed" in err
 
 
-def test_items_capped_at_five_per_category():
+def test_items_capped_at_three_per_category():
     many = [TrendCandidate(f"h{i}", "hashtag", f"tag{i}", 50.0 - i, i) for i in range(7)]
     result = _parse_response(
         {"relevant_ids": list(range(7)), "suggested_title": "t", "suggested_caption": "c", "feedback_text": "f"},
         many,
     )
-    assert len(result.items) == 5
+    assert len(result.items) == 3
+
+
+def test_suggestions_name_the_off_trend_element_and_reason():
+    from percepta.engine import ElementResult
+    from percepta.recommendations import assign_replacements
+
+    score = PlatformFitScore(
+        platform=Platform.TIKTOK, matched_elements=1, total_elements=3, score=33.3,
+        category_scores=(CategoryFitScore(ElementCategory.HASHTAG, 1, 3, 33.3),),
+        element_results=(
+            ElementResult(ElementCategory.HASHTAG, "#mine", False, None),
+            ElementResult(ElementCategory.HASHTAG, "#ok", True, "ok"),
+        ),
+    )
+    result = _parse_response(
+        {"relevant_ids": [0, 2], "suggested_title": "t", "suggested_caption": "c", "feedback_text": "f"},
+        TRENDS,
+    )
+    result = assign_replacements(result, score)
+    assert result.items[0].replaces == "#mine"
+    assert result.items[0].reason == "rising, TGR +40%"
+    assert result.items[1].replaces is None
+    assert result.items[1].reason == "New"

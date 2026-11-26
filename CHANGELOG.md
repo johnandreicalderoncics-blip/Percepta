@@ -23,5 +23,10 @@
 ### Deployment
 - `scrapper/` renamed to `engine/`; Dockerfile and `railway.json` per service; `DEPLOYMENT.md`.
 
+### Trend eligibility (Chapter 3)
+- An item ranks only if it appears at least 2 times in the day's 100-post sample AND either 5+ times that day, or on 2 of the last 3 days with 5+ occurrences in total (stability filter). Configurable: `MIN_TREND_OCCURRENCES`, `DAILY_MIN_OCCURRENCES`, `STABILITY_WINDOW_DAYS`, `STABILITY_MIN_DAYS`.
+- Admin Trend database marks items whose Wilson 95% interval overlaps the #10 item as "Ranking uncertain".
+- `engine/scripts/fill_rate_report.py` exports Top-10 fill rate and threshold sensitivity (2/3/5/7 and the stability rule) per day, platform and category for Chapter 4.
+
 ### Deferred
 - Admin audit trail (who changed which account and when). Not in the approved scope; account changes are not logged yet.

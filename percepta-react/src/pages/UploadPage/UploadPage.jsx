@@ -9,7 +9,7 @@ import {
 
 const MAX_BYTES = 100 * 1024 * 1024;
 const MAX_SECONDS = 60;
-const TYPES = ['video/mp4', 'video/quicktime', 'video/webm'];
+const TYPES = ['video/mp4', 'video/quicktime'];
 const PLATFORMS = [
   { id: 'tiktok', label: 'TikTok' },
   { id: 'instagram_reels', label: 'Instagram Reels' },
@@ -21,18 +21,24 @@ const STEPS = [
   { id: 'instagram_reels', label: 'Scoring and recommendations for Instagram Reels' },
 ];
 const EMPTY_META = { hashtags: '', keywords: '', audioTitle: '' };
-const GROUPS = [['hashtag', 'Hashtags to add'], ['keyword', 'Keywords to use'], ['audio', 'Audio to try']];
 
 const readDuration = (file) =>
   new Promise((resolve) => {
     const video = document.createElement('video');
     video.preload = 'metadata';
-    video.onloadedmetadata = () => resolve(video.duration);
+    video.onloadedmetadata = () => resolve({ duration: video.duration, width: video.videoWidth, height: video.videoHeight });
     video.onerror = () => resolve(null);
     video.src = URL.createObjectURL(file);
   });
 
 const platformLabel = (id) => PLATFORMS.find((p) => p.id === id)?.label || id;
+
+const CATEGORY_LABELS = { audio: 'Audio', hashtag: 'Hashtags', keyword: 'Keywords' };
+const show = (category, value) => (category === 'hashtag' ? `#${String(value).replace(/^#/, '')}` : value);
+const statusText = (status, tgr) =>
+  status === 'Growing' && tgr != null ? `rising, TGR ${tgr >= 0 ? '+' : ''}${Number(tgr).toFixed(0)}%` : status === 'New' ? 'New' : '';
+const formatDay = (iso) =>
+  iso ? new Date(`${iso}T00:00:00`).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }) : 'unknown date';
 
 const PlatformResult = ({ platformId, entry, onRetry, busy }) => {
   const name = platformLabel(platformId);
@@ -46,11 +52,11 @@ const PlatformResult = ({ platformId, entry, onRetry, busy }) => {
   }
   const { score } = entry;
   const recommendation = score.recommendation;
-  const byCategory = { hashtag: [], keyword: [], audio: [] };
-  for (const item of recommendation?.items || []) {
-    const cat = String(item.category || '').toLowerCase();
-    if (cat in byCategory && item.value) byCategory[cat].push(item.value);
-  }
+  const elements = score.elements || [];
+  const aligned = elements.filter((e) => e.matched);
+  const offTrend = elements.filter((e) => !e.matched);
+  const items = recommendation?.items || [];
+  const byCategory = Object.fromEntries(score.category_scores.map((c) => [c.category, c]));
 
   return (
     <div style={{ display: 'grid', gap: 16 }}>
@@ -61,50 +67,96 @@ const PlatformResult = ({ platformId, entry, onRetry, busy }) => {
           </div>
           <div style={{ display: 'grid', gap: 12 }}>
             <div>
-              <span className="eyebrow">{name}</span>
+              <span className="eyebrow">1 · {name} Platform Fit Score</span>
               <h2 style={{ fontSize: 22, marginTop: 4 }}>{score.matched_elements} of {score.total_elements} elements match an active trend</h2>
+              <p className={`form-hint${score.stale ? '' : ''}`} style={{ marginTop: 4 }}>
+                Based on {name} trends collected {formatDay(score.trend_date)}
+                {score.stale && <span className="pill warn" style={{ marginLeft: 8 }}>Based on older data</span>}
+              </p>
             </div>
-            <div className="bars">
-              {score.category_scores.map((c) => (
-                <div className="bar-row" key={c.category}>
-                  <span style={{ textTransform: 'capitalize' }}>{c.category}</span>
-                  <span className="track"><span className="fill" style={{ width: `${c.score}%`, display: 'block' }} /></span>
-                  <span className="num">{c.matched_elements}/{c.total_elements}</span>
-                </div>
-              ))}
+            <div>
+              <span className="eyebrow">2 · Breakdown</span>
+              <div className="bars" style={{ marginTop: 8 }}>
+                {['audio', 'hashtag', 'keyword'].map((cat) => {
+                  const c = byCategory[cat];
+                  return (
+                    <div className="bar-row" key={cat}>
+                      <span>{CATEGORY_LABELS[cat]}</span>
+                      {c ? (
+                        <span className="track"><span className="fill" style={{ width: `${c.score}%`, display: 'block' }} /></span>
+                      ) : (
+                        <span className="form-hint">Not submitted</span>
+                      )}
+                      <span className="num">{c ? `${c.matched_elements}/${c.total_elements}` : '—'}</span>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </div>
         </div>
       </section>
 
       <section className="hardcard">
-        <h2 className="section-title">Recommendations for {name}</h2>
+        <h2 className="section-title">3 · Aligned with current trends</h2>
+        {aligned.length ? (
+          <div className="chip-list">
+            {aligned.map((e) => (
+              <span key={`${e.category}-${e.value}`} className="chip" title={`Matches active trend: ${e.matched_trend || e.value}`}>
+                ✓ {show(e.category, e.value)}
+                {statusText(e.matched_status, e.matched_tgr) && <span style={{ opacity: 0.75, fontWeight: 500 }}> · {statusText(e.matched_status, e.matched_tgr)}</span>}
+              </span>
+            ))}
+          </div>
+        ) : <p className="form-hint">None of the submitted elements match an active {name} trend.</p>}
+      </section>
+
+      <section className="hardcard">
+        <h2 className="section-title">4 · Off-trend elements and suggestions</h2>
         {!recommendation ? (
           <div className="status-banner is-bad" role="status">
             <span>Recommendations could not be generated{score.recommendation_error ? `: ${score.recommendation_error}` : '.'}</span>
             <button type="button" className="btn-secondary" onClick={() => onRetry(platformId)} disabled={busy}>Try again</button>
           </div>
         ) : (
-          <>
-            <div className="rec-grid">
+          <div style={{ display: 'grid', gap: 12 }}>
+            {['audio', 'hashtag', 'keyword'].map((cat) => {
+              const off = offTrend.filter((e) => e.category === cat);
+              const sugg = items.filter((i) => i.category === cat);
+              if (!off.length && !sugg.length) return null;
+              return (
+                <div className="rec-block" key={cat}>
+                  <h4>{CATEGORY_LABELS[cat]}{!byCategory[cat] ? ' · not submitted' : ''}</h4>
+                  {off.length > 0 && (
+                    <p className="form-hint">Off-trend: {off.map((e) => show(cat, e.value)).join(', ')}</p>
+                  )}
+                  {sugg.length ? (
+                    <ul style={{ margin: '4px 0 0', paddingLeft: 18, display: 'grid', gap: 4 }}>
+                      {sugg.map((i) => (
+                        <li key={`${cat}-${i.value}`}>
+                          {i.replaces ? <>Replace <strong>{show(cat, i.replaces)}</strong> with </> : <>Add </>}
+                          <span className="chip">{show(cat, i.value)}</span>
+                          {i.reason && <span className="form-hint"> ({i.reason})</span>}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : <p className="form-hint">No suitable trend found; keep your original element.</p>}
+                </div>
+              );
+            })}
+            <div className="rec-grid" style={{ marginTop: 0 }}>
               <div className="rec-block"><h4>Suggested title</h4><p>{recommendation.suggested_title}</p></div>
               <div className="rec-block"><h4>Suggested caption</h4><p>{recommendation.suggested_caption}</p></div>
               <div className="rec-block"><h4>Feedback</h4><p>{recommendation.feedback_text}</p></div>
             </div>
-            <div className="rec-grid">
-              {GROUPS.map(([key, label]) => (
-                <div className="rec-block" key={key}>
-                  <h4>{label}</h4>
-                  {byCategory[key].length ? (
-                    <div className="chip-list">{byCategory[key].map((v) => <span className="chip" key={v}>{key === 'hashtag' ? `#${v.replace(/^#/, '')}` : v}</span>)}</div>
-                  ) : <p className="form-hint">No relevant active trend in this category.</p>}
-                </div>
-              ))}
-            </div>
-            <p className="form-hint" style={{ marginTop: 12 }}>Every suggested hashtag, keyword and audio is taken from the current active trend list for {name}.</p>
-          </>
+            <p className="form-hint">Every suggested hashtag, keyword and audio comes from the current active {name} trend list. Keywords you did not type were taken from the video's speech and on-screen text.</p>
+          </div>
         )}
       </section>
+
+      <p className="form-hint" style={{ padding: '0 4px' }}>
+        5 · This score reflects alignment with current emerging trends on {name} and does not predict views or engagement.
+      </p>
     </div>
   );
 };
@@ -113,6 +165,7 @@ const UploadPage = () => {
   const [file, setFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState(null);
   const [dragging, setDragging] = useState(false);
+  const [aspectWarning, setAspectWarning] = useState(null);
   const [meta, setMeta] = useState(EMPTY_META);
   const [step, setStep] = useState(null);
   const [error, setError] = useState(null);
@@ -127,10 +180,15 @@ const UploadPage = () => {
   const pickFile = async (picked) => {
     setError(null);
     if (!picked) return;
-    if (!TYPES.includes(picked.type)) return setError('Upload an MP4, MOV or WebM video.');
+    if (!TYPES.includes(picked.type)) return setError('Upload an MP4 or MOV video.');
     if (picked.size > MAX_BYTES) return setError('Videos must be 100 MB or smaller.');
-    const duration = await readDuration(picked);
-    if (duration == null) return setError('This file could not be read as a video.');
+    const info = await readDuration(picked);
+    if (info == null) return setError('This file could not be read as a video.');
+    const { duration, width, height } = info;
+    const ratio = width && height ? width / height : null;
+    setAspectWarning(ratio && Math.abs(ratio - 9 / 16) > 0.05
+      ? `This video is ${width}×${height}, not vertical 9:16. It will still be analysed, but vertical is recommended for TikTok and Reels.`
+      : null);
     if (duration > MAX_SECONDS + 0.5) return setError(`Videos must be ${MAX_SECONDS} seconds or shorter (this one is ${Math.round(duration)} s).`);
     setFile(picked);
     setPreviewUrl(URL.createObjectURL(picked));
@@ -141,6 +199,7 @@ const UploadPage = () => {
   const reset = () => {
     setFile(null);
     setPreviewUrl(null);
+    setAspectWarning(null);
     setResults(null);
     setAnalysis(null);
     setMeta(EMPTY_META);
@@ -267,10 +326,14 @@ const UploadPage = () => {
               >
                 <Icon name="film" />
                 <h3>Drop your video here</h3>
-                <p className="form-hint">or <span className="link">choose a file</span>. MP4, MOV or WebM, 60 s and 100 MB max.</p>
-                <input type="file" accept="video/mp4,video/quicktime,video/webm" className="file-input"
+                <p className="form-hint">or <span className="link">choose a file</span>. MP4 or MOV, 60 s and 100 MB max. Vertical 9:16 recommended.</p>
+                <input type="file" accept="video/mp4,video/quicktime" className="file-input"
                   onChange={(e) => { pickFile(e.target.files[0]); e.target.value = ''; }} />
               </label>
+            )}
+
+            {aspectWarning && file && (
+              <div className="status-banner" role="status" style={{ marginBottom: 0 }}><span>{aspectWarning}</span></div>
             )}
 
             {step && (

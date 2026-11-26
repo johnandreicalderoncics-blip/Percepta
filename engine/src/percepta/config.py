@@ -45,6 +45,9 @@ class Settings:
     lookback_days: int
     min_trend_occurrences: int
     trends_per_category: int
+    daily_min_occurrences: int = 2
+    stability_window_days: int = 3
+    stability_min_days: int = 2
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None) -> Settings:
@@ -124,9 +127,18 @@ class Settings:
             min_trend_occurrences=_positive_int(
                 "MIN_TREND_OCCURRENCES",
                 env.get("MIN_TREND_OCCURRENCES"),
-                1,
+                5,
             ),
             trends_per_category=trends_per_category,
+            daily_min_occurrences=_positive_int(
+                "DAILY_MIN_OCCURRENCES", env.get("DAILY_MIN_OCCURRENCES"), 2
+            ),
+            stability_window_days=_positive_int(
+                "STABILITY_WINDOW_DAYS", env.get("STABILITY_WINDOW_DAYS"), 3
+            ),
+            stability_min_days=_positive_int(
+                "STABILITY_MIN_DAYS", env.get("STABILITY_MIN_DAYS"), 2
+            ),
         )
 
     def require_apify(self, platform: str) -> tuple[str, str, dict[str, object] | tuple[str, ...]]:

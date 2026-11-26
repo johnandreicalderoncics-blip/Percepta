@@ -101,14 +101,21 @@ async def run_platform_daily(
             collected_on=collected_on,
             sample_size=settings.daily_sample_size,
         )
-        previous_frequencies = await repository.previous_frequencies(
-            platform, collected_on - timedelta(days=1)
-        )
+        history = [
+            await repository.previous_frequencies(
+                platform, collected_on - timedelta(days=offset)
+            )
+            for offset in range(1, max(settings.stability_window_days, 2))
+        ]
+        previous_frequencies = history[0]
         active_trends = rank_active_trends(
             frequencies,
             previous_frequencies=previous_frequencies,
             minimum_occurrences=settings.min_trend_occurrences,
             limit_per_category=settings.trends_per_category,
+            history=history,
+            daily_minimum=settings.daily_min_occurrences,
+            stability_min_days=settings.stability_min_days,
         )
         await repository.publish_snapshot(
             run_id,

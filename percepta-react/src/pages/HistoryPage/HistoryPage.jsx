@@ -21,20 +21,48 @@ const GROUPS = [
   ['audio', 'Audio to try'],
 ];
 
+const PLATFORMS = [
+  { id: 'tiktok', label: 'TikTok' },
+  { id: 'instagram_reels', label: 'Instagram Reels' },
+];
+
 const loadHistory = async () => {
   const [videos, evaluations] = await Promise.all([fetchUserVideos(), fetchUserRecommendations()]);
-  const latestByVideo = new Map();
+  const byVideo = new Map();
   for (const evaluation of evaluations) {
     const id = evaluation.video?.video_id;
     const recs = evaluation.recommendation;
     const rec = Array.isArray(recs) ? recs[0] : recs;
     if (!id || !rec) continue;
-    const current = latestByVideo.get(id);
+    const platform = evaluation.platform || 'unknown';
+    const perPlatform = byVideo.get(id) || {};
+    const current = perPlatform[platform];
     if (!current || evaluation.computed_at > current.computed_at) {
-      latestByVideo.set(id, { ...rec, computed_at: evaluation.computed_at });
+      perPlatform[platform] = { ...rec, computed_at: evaluation.computed_at };
     }
+    byVideo.set(id, perPlatform);
   }
-  return videos.map((video) => ({ ...video, recommendation: latestByVideo.get(video.video_id) || null }));
+  return videos.map((video) => ({ ...video, recommendations: byVideo.get(video.video_id) || {} }));
+};
+
+const PlatformRecommendations = ({ recs }) => {
+  const available = PLATFORMS.filter((p) => recs[p.id]);
+  const [shown, setShown] = useState(available[0]?.id || 'tiktok');
+  const rec = recs[shown] || (available.length === 0 ? recs.unknown : null);
+  return (
+    <div style={{ marginTop: 12, display: 'grid', gap: 8 }}>
+      <div className="segmented" role="group" aria-label="Platform">
+        {PLATFORMS.map((p) => (
+          <button key={p.id} type="button" aria-pressed={shown === p.id} onClick={() => setShown(p.id)}>
+            {p.label}{recs[p.id] ? '' : ' (none)'}
+          </button>
+        ))}
+      </div>
+      {rec
+        ? <Recommendation rec={rec} />
+        : <p className="empty-state">No recommendations saved for {PLATFORMS.find((p) => p.id === shown)?.label}. Check the video again to generate them.</p>}
+    </div>
+  );
 };
 
 const Recommendation = ({ rec }) => {
@@ -155,9 +183,11 @@ const HistoryPage = () => {
                     <div className="chip-list">
                       {video.content_category && <span className="chip neutral">{video.content_category}</span>}
                       {video.sentiment && <span className="chip neutral">{video.sentiment}</span>}
-                      <span className={`pill${video.recommendation ? ' good' : ''}`}>
-                        {video.recommendation ? 'Recommendations ready' : 'No recommendations'}
-                      </span>
+                      {PLATFORMS.map((p) => (
+                        <span key={p.id} className={`pill${video.recommendations[p.id] ? ' good' : ''}`}>
+                          {p.label}{video.recommendations[p.id] ? ' ready' : ': none'}
+                        </span>
+                      ))}
                     </div>
                   </div>
                   <div className="history-entry-actions">
@@ -169,8 +199,8 @@ const HistoryPage = () => {
                   </div>
                 </summary>
                 {video.caption && <p className="form-hint" style={{ marginTop: 12 }}>Your caption: {video.caption}</p>}
-                {video.recommendation
-                  ? <Recommendation rec={video.recommendation} />
+                {Object.keys(video.recommendations).length
+                  ? <PlatformRecommendations recs={video.recommendations} />
                   : <p className="empty-state" style={{ marginTop: 12 }}>No recommendations were saved for this video. Check it again to generate them.</p>}
               </details>
             ))}

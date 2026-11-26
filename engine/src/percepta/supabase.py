@@ -11,6 +11,7 @@ import httpx
 from percepta.config import Settings
 from percepta.engine import ActiveTrend, PlatformFitScore, TrendKey
 from percepta.models import (
+    audio_matches,
     ElementCategory,
     Platform,
     TrendFrequency,
@@ -181,6 +182,21 @@ class SupabaseRepository:
             if row.get("history_id") and row.get("category_name") and row.get("value") is not None
         ]
 
+    async def latest_run_failed(self, platform: Platform) -> bool:
+        try:
+            platforms = (await self._request("GET", "/platform", params={"select": "platform_id,name"})).json()
+            names = {"tiktok": "tiktok", "instagram_reels": "instagram reels"}
+            ids = [p["platform_id"] for p in platforms if str(p.get("name", "")).strip().casefold() == names[platform.value]]
+            if not ids:
+                return False
+            runs = (await self._request(
+                "GET", "/collection_run",
+                params={"platform_id": f"eq.{ids[0]}", "select": "status", "order": "run_date.desc", "limit": "1"},
+            )).json()
+        except (SupabaseError, KeyError, ValueError):
+            return False
+        return bool(runs) and runs[0].get("status") in {"failed", "incomplete"}
+
     async def latest_successful_run_id(self, platform: Platform) -> str | None:
         platform_names = {
             Platform.TIKTOK: "TikTok",
@@ -226,6 +242,7 @@ class SupabaseRepository:
         evaluation_id: str,
         video_id: str,
         platform: Platform,
+        element_results: Sequence[Any] | None = None,
     ) -> int:
         run_id = await self.latest_successful_run_id(platform)
         if not run_id:
@@ -268,6 +285,9 @@ class SupabaseRepository:
         for trend in active_trends:
             trends_by_category[trend["category_id"]].append(trend)
 
+        scored_by_key = {
+            (r.category, normalize_value(r.value, r.category)): r for r in (element_results or [])
+        }
         match_rows: list[dict[str, Any]] = []
         for ve in video_elements:
             cat_id = ve["category_id"]
@@ -282,15 +302,26 @@ class SupabaseRepository:
                 else ve["value"].strip().casefold()
             )
             matched_history_id: str | None = None
-            for trend in trends_by_category.get(cat_id, []):
-                trend_value = (
-                    normalize_value(trend["value"], category)
-                    if category
-                    else trend["value"].strip().casefold()
+            target = ve_value
+            if element_results is not None and category is not None:
+                scored = scored_by_key.get((category, ve_value))
+                target = (
+                    normalize_value(scored.matched_trend, category)
+                    if scored is not None and scored.matched and scored.matched_trend
+                    else None
                 )
-                if ve_value == trend_value:
-                    matched_history_id = str(trend["history_id"])
-                    break
+            if target is not None:
+                for trend in trends_by_category.get(cat_id, []):
+                    trend_value = (
+                        normalize_value(trend["value"], category)
+                        if category
+                        else trend["value"].strip().casefold()
+                    )
+                    if target == trend_value or (
+                        category == ElementCategory.AUDIO and audio_matches(target, trend["value"])
+                    ):
+                        matched_history_id = str(trend["history_id"])
+                        break
             match_rows.append(
                 {
                     "match_id": str(uuid.uuid4()),
@@ -468,7 +499,12 @@ class SupabaseRepository:
         try:
             response.raise_for_status()
         except httpx.HTTPStatusError as exc:
+            try:
+                body = response.json()
+                detail = body.get("message") or body.get("details") or ""
+            except ValueError:
+                detail = response.text[:300]
             raise SupabaseError(
-                f"Supabase request failed with HTTP {response.status_code}"
+                f"Supabase request failed with HTTP {response.status_code}: {detail}".rstrip(": ")
             ) from exc
         return response

@@ -82,7 +82,7 @@ async def test_fit_score_uses_active_trends_and_persists_success(monkeypatch):
                 ActiveTrend(
                     platform=platform,
                     category=ElementCategory.AUDIO,
-                    value="original sound",
+                    value="pasilyo",
                     frequency=10,
                     relative_frequency=10,
                     growth_rate_percent=10,
@@ -103,6 +103,9 @@ async def test_fit_score_uses_active_trends_and_persists_success(monkeypatch):
 
         async def save_fit_score(self, video_id, score, *, scored_at=None):
             persisted.append((video_id, score.score))
+
+        async def latest_run_failed(self, platform):
+            return False
 
         async def aclose(self):
             pass
@@ -130,7 +133,7 @@ async def test_fit_score_uses_active_trends_and_persists_success(monkeypatch):
             json={
                 "platform": "tiktok",
                 "video_id": "550e8400-e29b-41d4-a716-446655440000",
-                "audio_title": "Original Sound",
+                "audio_title": "Pasilyo",
                 "hashtags": ["#food"],
                 "keywords": ["meal prep"],
             },
