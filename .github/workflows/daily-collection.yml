@@ -1,0 +1,43 @@
+name: Daily trend collection
+
+on:
+  schedule:
+    - cron: "0 15 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: daily-trend-collection
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: engine
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install engine (without video tools)
+        run: python -m pip install -e .
+      - name: Collect trends for TikTok and Instagram Reels
+        run: python -m percepta.daily
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          APIFY_API_TOKEN: ${{ secrets.APIFY_API_TOKEN }}
+          APIFY_TIKTOK_ACTOR_ID: ${{ vars.APIFY_TIKTOK_ACTOR_ID }}
+          APIFY_TIKTOK_INPUT_JSON: ${{ secrets.APIFY_TIKTOK_INPUT_JSON }}
+          APIFY_INSTAGRAM_ACTOR_ID: ${{ vars.APIFY_INSTAGRAM_ACTOR_ID }}
+          APIFY_INSTAGRAM_URLS_JSON: ${{ secrets.APIFY_INSTAGRAM_URLS_JSON }}
+          FIRECRAWL_API_KEY: ${{ secrets.FIRECRAWL_API_KEY }}
+          FIRECRAWL_TIKTOK_QUERY: ${{ vars.FIRECRAWL_TIKTOK_QUERY }}
+          FIRECRAWL_INSTAGRAM_QUERY: ${{ vars.FIRECRAWL_INSTAGRAM_QUERY }}
+          DAILY_SAMPLE_SIZE: ${{ vars.DAILY_SAMPLE_SIZE || '100' }}
+          MIN_TREND_OCCURRENCES: ${{ vars.MIN_TREND_OCCURRENCES || '5' }}
+          DAILY_MIN_OCCURRENCES: ${{ vars.DAILY_MIN_OCCURRENCES || '2' }}
+          STABILITY_WINDOW_DAYS: ${{ vars.STABILITY_WINDOW_DAYS || '3' }}
+          STABILITY_MIN_DAYS: ${{ vars.STABILITY_MIN_DAYS || '2' }}
