@@ -2,7 +2,7 @@ name: Daily trend collection
 
 on:
   schedule:
-    - cron: "0 15 * * *"
+    - cron: "0 16 * * *"
   workflow_dispatch:
 
 concurrency:
@@ -33,6 +33,7 @@ jobs:
           APIFY_TIKTOK_INPUT_JSON: ${{ secrets.APIFY_TIKTOK_INPUT_JSON }}
           APIFY_INSTAGRAM_ACTOR_ID: ${{ vars.APIFY_INSTAGRAM_ACTOR_ID }}
           APIFY_INSTAGRAM_URLS_JSON: ${{ secrets.APIFY_INSTAGRAM_URLS_JSON }}
+          APIFY_INSTAGRAM_RESULTS_LIMIT: ${{ vars.APIFY_INSTAGRAM_RESULTS_LIMIT || '40' }}
           FIRECRAWL_API_KEY: ${{ secrets.FIRECRAWL_API_KEY }}
           FIRECRAWL_TIKTOK_QUERY: ${{ vars.FIRECRAWL_TIKTOK_QUERY }}
           FIRECRAWL_INSTAGRAM_QUERY: ${{ vars.FIRECRAWL_INSTAGRAM_QUERY }}
@@ -41,5 +42,3 @@ jobs:
           DAILY_MIN_OCCURRENCES: ${{ vars.DAILY_MIN_OCCURRENCES || '2' }}
           STABILITY_WINDOW_DAYS: ${{ vars.STABILITY_WINDOW_DAYS || '3' }}
           STABILITY_MIN_DAYS: ${{ vars.STABILITY_MIN_DAYS || '2' }}
-          APIFY_INSTAGRAM_URLS_JSON: ${{ secrets.APIFY_INSTAGRAM_URLS_JSON }}
-          APIFY_INSTAGRAM_RESULTS_LIMIT: ${{ vars.APIFY_INSTAGRAM_RESULTS_LIMIT || '40' }}
