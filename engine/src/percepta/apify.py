@@ -34,12 +34,14 @@ class ApifyClient:
         *,
         http_client: httpx.AsyncClient | None = None,
         poll_interval: float = 1.0,
-        wait_timeout: float = 600.0,
+        wait_timeout: float | None = None,
         max_dataset_items: int = 1000,
     ) -> None:
         self.settings = settings
         self.poll_interval = poll_interval
-        self.wait_timeout = wait_timeout
+        self.wait_timeout = (
+            wait_timeout if wait_timeout is not None else float(settings.apify_wait_timeout_seconds)
+        )
         self.max_dataset_items = max_dataset_items
         self._client = http_client or httpx.AsyncClient(
             base_url="https://api.apify.com/v2",

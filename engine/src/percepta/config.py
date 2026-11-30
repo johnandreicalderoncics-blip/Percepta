@@ -48,6 +48,7 @@ class Settings:
     daily_min_occurrences: int = 2
     stability_window_days: int = 3
     stability_min_days: int = 2
+    apify_wait_timeout_seconds: int = 1500
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None) -> Settings:
@@ -138,6 +139,9 @@ class Settings:
             ),
             stability_min_days=_positive_int(
                 "STABILITY_MIN_DAYS", env.get("STABILITY_MIN_DAYS"), 2
+            ),
+            apify_wait_timeout_seconds=_positive_int(
+                "APIFY_WAIT_TIMEOUT_SECONDS", env.get("APIFY_WAIT_TIMEOUT_SECONDS") or None, 1500
             ),
         )
 

@@ -64,3 +64,12 @@ def test_lookback_and_ranking_limits_cannot_be_weakened():
 def test_scoring_api_key_must_have_sufficient_length():
     with pytest.raises(SettingsError, match="at least 32"):
         Settings.from_env({"PERCEPTA_API_KEY": "too-short"})
+
+
+def test_apify_wait_timeout_defaults_and_override():
+    from percepta.apify import ApifyClient
+
+    assert Settings.from_env({}).apify_wait_timeout_seconds == 1500
+    settings = Settings.from_env({"APIFY_WAIT_TIMEOUT_SECONDS": "900"})
+    assert settings.apify_wait_timeout_seconds == 900
+    assert ApifyClient(settings).wait_timeout == 900

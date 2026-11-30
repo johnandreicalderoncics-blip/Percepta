@@ -12,7 +12,7 @@ concurrency:
 jobs:
   collect:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: engine
@@ -34,6 +34,7 @@ jobs:
           APIFY_INSTAGRAM_ACTOR_ID: ${{ vars.APIFY_INSTAGRAM_ACTOR_ID }}
           APIFY_INSTAGRAM_URLS_JSON: ${{ secrets.APIFY_INSTAGRAM_URLS_JSON }}
           APIFY_INSTAGRAM_RESULTS_LIMIT: ${{ vars.APIFY_INSTAGRAM_RESULTS_LIMIT || '40' }}
+          APIFY_WAIT_TIMEOUT_SECONDS: ${{ vars.APIFY_WAIT_TIMEOUT_SECONDS || '1500' }}
           FIRECRAWL_API_KEY: ${{ secrets.FIRECRAWL_API_KEY }}
           FIRECRAWL_TIKTOK_QUERY: ${{ vars.FIRECRAWL_TIKTOK_QUERY }}
           FIRECRAWL_INSTAGRAM_QUERY: ${{ vars.FIRECRAWL_INSTAGRAM_QUERY }}
