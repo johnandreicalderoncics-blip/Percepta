@@ -132,8 +132,8 @@ Caption keyword fallback is deterministic and lexical (common stopwords removed,
 
 - `TGR = ((current relative frequency - previous relative frequency) / (previous relative frequency + 1)) * 100`, using frequencies normalized per 100 posts.
 - Relative frequency is occurrences per 100 sampled posts. No numeric TGR is emitted when there is no prior day or the prior frequency is zero.
-- Existing trends with non-positive TGR are not eligible for active rankings; first-day `New` trends rank before growing trends.
-- The minimum trend occurrence threshold defaults to one and is configurable through `MIN_TREND_OCCURRENCES`.
+- TGR orders active rankings rather than gating them: `New` trends first, then growing, then non-growing (TGR zero or negative) worst-last. Non-growing items only occupy slots that `New` and growing items leave empty, so adding them never changes the ranks above. Set `INCLUDE_NON_GROWING_TRENDS=false` to exclude them, as earlier versions did.
+- The minimum trend occurrence threshold defaults to five and is configurable through `MIN_TREND_OCCURRENCES`.
 - TGR and frequency select active trends; PFS does not weight or reuse TGR.
 - `PFS = matched elements / unique counted video elements * 100`; one audio title, up to five hashtags, and up to five keywords are considered. Elements are deduplicated within their metadata category after normalization. Overall PFS requires at least three elements; category scores use the same formula within each populated category.
 - Raw post metadata is deleted by the atomic publish RPC after the daily snapshot is committed.

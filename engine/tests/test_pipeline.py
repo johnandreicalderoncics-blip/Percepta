@@ -49,6 +49,7 @@ class FakeRepository:
     def __init__(self):
         self.calls = []
         self.previous = None
+        self.published = ()
 
     async def begin_run(self, platform, collected_on):
         self.calls.append(("begin", platform, collected_on))
@@ -62,6 +63,7 @@ class FakeRepository:
         return self.previous
 
     async def publish_snapshot(self, run_id, sample_size, frequencies, trends):
+        self.published = trends
         self.calls.append(("publish", run_id, sample_size, len(frequencies), len(trends)))
 
     async def fail_run(self, run_id, *, status, sample_size, error):
@@ -148,3 +150,31 @@ class FailingPublisher(FakeRepository):
         await self.delegate.fail_run(
             run_id, status=status, sample_size=sample_size, error=error
         )
+
+
+# Every sampled post carries "#food", so today's relative frequency is 100.0.
+# A previous day at the same rate gives a TGR of exactly zero: eligible on
+# occurrences, but not growing.
+_STEADY_HASHTAG = {(Platform.TIKTOK, ElementCategory.HASHTAG, "food"): 100.0}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("include_non_growing", "expected"),
+    [(False, {"meal prep"}), (True, {"meal prep", "food"})],
+)
+async def test_pipeline_passes_the_non_growing_setting_to_the_ranker(
+    include_non_growing, expected
+):
+    repository = FakeRepository()
+    repository.previous = _STEADY_HASHTAG
+
+    await run_platform_daily(
+        replace(settings(), include_non_growing_trends=include_non_growing),
+        Platform.TIKTOK,
+        now=NOW,
+        collector=FakeCollector(posts()),
+        repository=repository,
+    )
+
+    assert {trend.value for trend in repository.published} == expected

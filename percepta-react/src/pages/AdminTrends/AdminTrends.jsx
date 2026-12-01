@@ -26,10 +26,10 @@ const wilson = (count, n) => {
   return [Math.max(0, centre - half) * 100, Math.min(1, centre + half) * 100];
 };
 
-const uncertainSet = (items, sampleSize, limit = 10) => {
+const uncertainSet = (items, sampleSize) => {
   const flagged = new Set();
-  if (items.length < limit) return flagged;
   const ranked = [...items].sort((a, b) => a.id - b.id);
+  if (ranked.length < 2) return flagged;
   const boundary = wilson(ranked[ranked.length - 1].count, sampleSize);
   if (!boundary) return flagged;
   for (const t of ranked.slice(-3, -1)) {
@@ -54,7 +54,12 @@ const TrendColumn = ({ label, items, sampleSize, sort, onSort, prefix }) => {
     <section className="trend-col">
       <div className="trend-col-head">
         <h3>{label}</h3>
-        <span className="pill">{items.length}/10</span>
+        <span className="pill" title={items.length < 10
+          ? `Only ${items.length} met today's occurrence threshold; up to ten are shown when ten qualify.`
+          : 'All ten ranked slots filled.'}>{items.length} of 10</span>
+        {items.length > 0 && items.length < 10 && (
+          <span className="pill warn" style={{ marginLeft: 6 }}>short list</span>
+        )}
       </div>
       {items.length === 0 ? (
         <p className="empty-state">No item met the occurrence threshold in this category today.</p>
@@ -71,11 +76,13 @@ const TrendColumn = ({ label, items, sampleSize, sort, onSort, prefix }) => {
                   <td className="mono rank">{t.id}</td>
                   <td className="value">{prefix}{prefix ? String(t.value).replace(/^#/, '') : t.value}{uncertain.has(t.id) && (
                     <span className="pill warn" style={{ marginLeft: 6, fontSize: 9.5, padding: '0 6px' }}
-                      title={(() => { const ci = wilson(t.count, sampleSize); return ci ? `95% Wilson interval ${ci[0].toFixed(1)}%–${ci[1].toFixed(1)}%, overlaps the #10 cut-off` : ''; })()}>
+                      title={(() => { const ci = wilson(t.count, sampleSize); return ci ? `95% Wilson interval ${ci[0].toFixed(1)}%–${ci[1].toFixed(1)}%, overlaps the #${items.length} cut-off` : ''; })()}>
                       Ranking uncertain
                     </span>
                   )}</td>
-                  <td className="mono">{t.tgr == null ? <span className="pill good">New</span> : `${t.tgr >= 0 ? '+' : ''}${Number(t.tgr).toFixed(1)}%`}</td>
+                  <td className="mono">{t.tgr == null ? <span className="pill good">New</span> : (
+                    <span title={t.status}>{t.tgr > 0 ? '+' : ''}{Number(t.tgr).toFixed(1)}%</span>
+                  )}</td>
                   <td>
                     <div className="share" title={`${t.count} of ${sampleSize ?? '?'} sampled posts`}>
                       <span className="share-bar"><i style={{ width: `${Math.min(100, share)}%` }} /></span>
@@ -131,8 +138,9 @@ const AdminTrends = () => {
       <div className="trends-toolbar">
         <div>
           <h2 className="section-title" style={{ margin: 0 }}>Active emerging trends</h2>
-          <p className="section-description">Top ten per category and platform, ranked by Trend Growth Rate. Collected daily at 23:00 PHT.</p>
-          <p className="form-hint" style={{ marginTop: 4 }}>Ranking uncertain: near the #10 cut-off and statistically indistinguishable from it (95% Wilson interval).</p>
+          <p className="section-description">Up to ten per category and platform. An item qualifies by meeting the occurrence threshold; Trend Growth Rate then orders it, new first, then growing, steady and declining. Collected daily at 23:00 PHT.</p>
+          <p className="form-hint" style={{ marginTop: 4 }}>A category shows fewer than ten when fewer items met the threshold. Share is not rank order: a steady or declining item can hold a larger share than a new one ranked above it.</p>
+          <p className="form-hint" style={{ marginTop: 4 }}>Ranking uncertain: near the last ranked slot and statistically indistinguishable from it (95% Wilson interval).</p>
         </div>
         <div className="trends-toolbar-actions">
           <div className="segmented" role="group" aria-label="Platform">

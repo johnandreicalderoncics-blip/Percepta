@@ -135,6 +135,7 @@ def rank_active_trends(
     history: Sequence[Mapping[TrendKey, float] | None] | None = None,
     daily_minimum: int | None = None,
     stability_min_days: int = 2,
+    include_non_growing: bool = False,
 ) -> tuple[ActiveTrend, ...]:
     if minimum_occurrences <= 0 or limit_per_category <= 0:
         raise ValueError("minimum_occurrences and limit_per_category must be positive")
@@ -176,7 +177,11 @@ def rank_active_trends(
             if is_new
             else ((current_relative - previous) / (previous + 1)) * 100
         )
-        if not is_new and (growth is None or growth <= 0):
+        if (
+            not include_non_growing
+            and not is_new
+            and (growth is None or growth <= 0)
+        ):
             continue
         groups[(frequency.platform, frequency.category)].append(
             ActiveTrend(
@@ -191,6 +196,14 @@ def rank_active_trends(
             )
         )
 
+    # New items sort first, then growing by descending TGR, then non-growing
+    # (TGR zero or negative) by descending TGR. Every item admitted by
+    # include_non_growing is therefore strictly later than every new or growing
+    # item, so it can only occupy a slot they left empty and the ranks of
+    # already-ranked items never move. That invariant depends on the admitted
+    # set being exactly {not is_new, growth <= 0}; relaxing is_eligible would
+    # break it. The order here must stay identical to the rank window in
+    # publish_daily_snapshot.
     ranked: list[ActiveTrend] = []
     for key in sorted(groups, key=lambda value: (value[0].value, value[1].value)):
         candidates = groups[key]
@@ -204,6 +217,16 @@ def rank_active_trends(
         )
         ranked.extend(candidates[:limit_per_category])
     return tuple(ranked)
+
+
+def trend_status(trend: ActiveTrend) -> str:
+    if trend.is_new or trend.growth_rate_percent is None:
+        return "New"
+    if trend.growth_rate_percent > 0:
+        return "Growing"
+    if trend.growth_rate_percent < 0:
+        return "Declining"
+    return "Steady"
 
 
 async def score_platform_fit(
@@ -263,7 +286,7 @@ async def score_platform_fit(
                 element.value,
                 matched,
                 matched_trend,
-                ("New" if trend_obj.is_new else "Growing") if trend_obj else None,
+                trend_status(trend_obj) if trend_obj else None,
                 trend_obj.growth_rate_percent if trend_obj else None,
             )
         )

@@ -7,6 +7,15 @@ const router = Router();
 const EMPTY_GROUPS = () => ({ audio: [], hashtag: [], keyword: [] });
 const SUPPORTED_PLATFORMS = new Set(['tiktok', 'instagram reels']);
 
+// Growth orders the ranked list; it does not gate entry. An item with a TGR of
+// zero or below still met the occurrence threshold for today's sample.
+export const trendStatus = (tgr) => {
+  if (tgr === null || tgr === undefined) return 'New';
+  if (tgr > 0) return 'Growing';
+  if (tgr < 0) return 'Declining';
+  return 'Steady';
+};
+
 export const formatTrendPlatforms = (catalog, snapshots, rows) => {
   const platformByRunId = new Map(
     snapshots
@@ -42,7 +51,7 @@ export const formatTrendPlatforms = (catalog, snapshots, rows) => {
       value: row.value,
       count: row.count,
       tgr: row.tgr,
-      status: row.tgr === null ? 'New' : 'Growing',
+      status: trendStatus(row.tgr),
     });
   }
 

@@ -116,6 +116,7 @@ async def run_platform_daily(
             history=history,
             daily_minimum=settings.daily_min_occurrences,
             stability_min_days=settings.stability_min_days,
+            include_non_growing=settings.include_non_growing_trends,
         )
         await repository.publish_snapshot(
             run_id,

@@ -23,9 +23,30 @@
 ### Deployment
 - `scrapper/` renamed to `engine/`; Dockerfile and `railway.json` per service; `DEPLOYMENT.md`.
 
+### Active trend ranking
+
+- TGR now orders the top 10 instead of gating entry. Eligible items that are no
+  longer growing (TGR zero or negative) fill the ranked slots that `New` and
+  growing items leave empty, ordered worst-last, so the ranks above them never
+  move. Previously any item present the day before with a TGR of zero or below
+  was discarded, which half-defeated the stability rule: an item appearing the
+  same number of times on consecutive days has a TGR of exactly zero.
+  Configurable through `INCLUDE_NON_GROWING_TRENDS` (default true); set it to
+  false to restore the earlier behaviour.
+- Trends carry one of four trajectories: `New`, `Growing`, `Steady`,
+  `Declining`. The Trend Monitor, the admin Trend database and the video results
+  page show the trajectory beside the TGR instead of labelling everything
+  `Growing`. Recommendation reasons no longer describe a declining trend as
+  "rising".
+- Recommendation candidates are ordered by published rank rather than by TGR
+  directly, so a declining trend cannot outrank a `New` one in the pool.
+- The admin Trend database no longer presents ten as always achievable: a short
+  column is marked as such, and the "Ranking uncertain" badge now works on
+  columns with fewer than ten items instead of being silently disabled.
+
 ### Trend eligibility (Chapter 3)
-- An item ranks only if it appears at least 2 times in the day's 100-post sample AND either 5+ times that day, or on 2 of the last 3 days with 5+ occurrences in total (stability filter). Configurable: `MIN_TREND_OCCURRENCES`, `DAILY_MIN_OCCURRENCES`, `STABILITY_WINDOW_DAYS`, `STABILITY_MIN_DAYS`.
-- Admin Trend database marks items whose Wilson 95% interval overlaps the #10 item as "Ranking uncertain".
+- An item is eligible only if it appears at least 2 times in the day's 100-post sample AND either 5+ times that day, or on 2 of the last 3 days with 5+ occurrences in total (stability filter). Configurable: `MIN_TREND_OCCURRENCES`, `DAILY_MIN_OCCURRENCES`, `STABILITY_WINDOW_DAYS`, `STABILITY_MIN_DAYS`.
+- Admin Trend database marks items whose Wilson 95% interval overlaps the last ranked item as "Ranking uncertain".
 - `engine/scripts/fill_rate_report.py` exports Top-10 fill rate and threshold sensitivity (2/3/5/7 and the stability rule) per day, platform and category for Chapter 4.
 
 ### Deferred

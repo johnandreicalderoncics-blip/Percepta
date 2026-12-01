@@ -35,8 +35,14 @@ const platformLabel = (id) => PLATFORMS.find((p) => p.id === id)?.label || id;
 
 const CATEGORY_LABELS = { audio: 'Audio', hashtag: 'Hashtags', keyword: 'Keywords' };
 const show = (category, value) => (category === 'hashtag' ? `#${String(value).replace(/^#/, '')}` : value);
-const statusText = (status, tgr) =>
-  status === 'Growing' && tgr != null ? `rising, TGR ${tgr >= 0 ? '+' : ''}${Number(tgr).toFixed(0)}%` : status === 'New' ? 'New' : '';
+const TRAJECTORY = { Growing: 'rising', Steady: 'steady', Declining: 'declining' };
+
+const statusText = (status, tgr) => {
+  if (status === 'New') return 'New';
+  const trajectory = TRAJECTORY[status];
+  if (!trajectory || tgr == null) return status || '';
+  return `${trajectory}, TGR ${tgr > 0 ? '+' : ''}${Number(tgr).toFixed(0)}%`;
+};
 const formatDay = (iso) =>
   iso ? new Date(`${iso}T00:00:00`).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }) : 'unknown date';
 

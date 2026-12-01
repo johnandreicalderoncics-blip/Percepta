@@ -36,7 +36,9 @@ const TrendSection = ({ title, description, trends, sampleSize, showMusicArtist 
                   <span className="trend-value">{trend.value}</span>
                 )}
                 <span className="trend-meta">
-                  {trend.status === 'New' || trend.tgr == null ? 'New this run' : `TGR ${trend.tgr >= 0 ? '+' : ''}${Number(trend.tgr).toFixed(1)}%`}
+                  {trend.status === 'New' || trend.tgr == null
+                    ? 'New this run'
+                    : `${trend.status} · TGR ${trend.tgr > 0 ? '+' : ''}${Number(trend.tgr).toFixed(1)}%`}
                   <span className="trend-count">{trend.count} of {sampleSize} sampled posts</span>
                 </span>
               </div>
@@ -46,6 +48,11 @@ const TrendSection = ({ title, description, trends, sampleSize, showMusicArtist 
       </ol>
     ) : (
       <p className="trends-empty">No {title.toLowerCase()} available</p>
+    )}
+    {trends.length > 0 && trends.length < 10 && (
+      <p className="form-hint">
+        Showing {trends.length} of up to 10. No other item met this sample&apos;s occurrence threshold.
+      </p>
     )}
   </section>
 );

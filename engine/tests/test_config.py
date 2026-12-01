@@ -19,6 +19,7 @@ def test_defaults_and_actor_input_from_environment():
     assert settings.apify_instagram_actor_id == "apify/instagram-scraper"
     assert settings.apify_instagram_urls == ()
     assert settings.apify_instagram_results_limit == 40
+    assert settings.include_non_growing_trends is True
 
 
 def test_invalid_actor_input_is_reported():
@@ -73,3 +74,22 @@ def test_apify_wait_timeout_defaults_and_override():
     settings = Settings.from_env({"APIFY_WAIT_TIMEOUT_SECONDS": "900"})
     assert settings.apify_wait_timeout_seconds == 900
     assert ApifyClient(settings).wait_timeout == 900
+
+
+@pytest.mark.parametrize("raw", ["false", "FALSE", "0", "off", "no"])
+def test_non_growing_trends_can_be_switched_off(raw):
+    assert Settings.from_env({"INCLUDE_NON_GROWING_TRENDS": raw}).include_non_growing_trends is False
+
+
+@pytest.mark.parametrize("raw", ["true", "TRUE", "1", "on", "yes"])
+def test_non_growing_trends_can_be_switched_on(raw):
+    assert Settings.from_env({"INCLUDE_NON_GROWING_TRENDS": raw}).include_non_growing_trends is True
+
+
+def test_blank_non_growing_trends_falls_back_to_the_default():
+    assert Settings.from_env({"INCLUDE_NON_GROWING_TRENDS": ""}).include_non_growing_trends is True
+
+
+def test_invalid_non_growing_trends_flag_is_reported():
+    with pytest.raises(SettingsError, match="INCLUDE_NON_GROWING_TRENDS"):
+        Settings.from_env({"INCLUDE_NON_GROWING_TRENDS": "maybe"})

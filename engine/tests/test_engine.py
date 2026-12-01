@@ -7,6 +7,7 @@ from percepta.engine import (
     compute_daily_frequencies,
     rank_active_trends,
     score_platform_fit,
+    trend_status,
 )
 from percepta.models import ElementCategory, Platform, VideoPost, normalize_value
 
@@ -148,7 +149,7 @@ def test_tgr_calculation_and_zero_previous_frequency_are_handled():
     assert by_value["new"].is_new is True
 
 
-def test_non_growing_existing_trends_are_not_ranked_as_active():
+def test_non_growing_existing_trends_are_not_ranked_when_excluded():
     ranked = rank_active_trends(
         [
             frequency(ElementCategory.HASHTAG, "declining", 9),
@@ -266,7 +267,7 @@ def _key(value):
     return (Platform.TIKTOK, ElementCategory.AUDIO, normalize_value(value, ElementCategory.AUDIO))
 
 
-def _rank_with_history(today, history):
+def _rank_with_history(today, history, *, include_non_growing=False):
     return rank_active_trends(
         [frequency(ElementCategory.AUDIO, value, count) for value, count in today],
         previous_frequencies=history[0],
@@ -274,6 +275,7 @@ def _rank_with_history(today, history):
         history=history,
         daily_minimum=2,
         stability_min_days=2,
+        include_non_growing=include_non_growing,
     )
 
 
@@ -287,7 +289,24 @@ def test_stability_rule_requires_repeat_days_and_five_total():
     assert "Sound B" in values
     assert "Sound C" in values
     assert "Sound D" not in values
+    # Sound G passes the stability rule (2 today, 3.0 yesterday, 5 across the
+    # window) and is excluded only because its TGR is negative.
     assert "Sound G" not in values
+
+
+def test_stability_eligible_but_declining_item_ranks_when_non_growing_included():
+    ranked = _rank_with_history(
+        [("Sound A", 2), ("Sound B", 3), ("Sound C", 5), ("Sound D", 1), ("Sound G", 2)],
+        [{_key("Sound B"): 2.0, _key("Sound G"): 3.0}, {}],
+        include_non_growing=True,
+    )
+    by_value = {t.value: t for t in ranked}
+    assert "Sound G" in by_value
+    assert by_value["Sound G"].growth_rate_percent == pytest.approx(-25.0)
+    assert by_value["Sound G"].is_new is False
+    # Still excluded: Sound A and Sound D never met the eligibility rule.
+    assert "Sound A" not in by_value
+    assert "Sound D" not in by_value
 
 
 def test_stability_rule_counts_two_days_back():
@@ -352,3 +371,90 @@ def test_generic_original_audio_is_never_a_trend_or_match():
     )
     assert [t.value for t in ranked] == ["Guzarish — Satinder"]
     assert not audio_matches("pasilyo", "original sound — someone")
+
+
+def _hashtags(today, previous, *, include_non_growing):
+    return rank_active_trends(
+        [frequency(ElementCategory.HASHTAG, value, count) for value, count in today],
+        previous_frequencies={
+            (Platform.TIKTOK, ElementCategory.HASHTAG, value): rate
+            for value, rate in previous.items()
+        },
+        minimum_occurrences=5,
+        history=[
+            {
+                (Platform.TIKTOK, ElementCategory.HASHTAG, value): rate
+                for value, rate in previous.items()
+            },
+            {},
+        ],
+        daily_minimum=2,
+        stability_min_days=2,
+        include_non_growing=include_non_growing,
+    )
+
+
+def test_non_growing_trends_rank_below_growing_when_included():
+    ranked = _hashtags(
+        [("grow", 12), ("flat", 9), ("fall", 20)],
+        {"grow": 10.0, "flat": 9.0, "fall": 40.0},
+        include_non_growing=True,
+    )
+
+    assert [t.value for t in ranked] == ["grow", "flat", "fall"]
+    assert ranked[0].growth_rate_percent > 0
+    assert ranked[1].growth_rate_percent == pytest.approx(0.0)
+    assert ranked[2].growth_rate_percent < 0
+
+
+def test_including_non_growing_trends_does_not_move_existing_ranks():
+    today = [("grow", 12), ("flat", 9), ("fall", 20), ("surge", 30)]
+    previous = {"grow": 10.0, "flat": 9.0, "fall": 40.0, "surge": 5.0}
+
+    excluded = [t.value for t in _hashtags(today, previous, include_non_growing=False)]
+    included = [t.value for t in _hashtags(today, previous, include_non_growing=True)]
+
+    assert excluded == ["surge", "grow"]
+    assert included[: len(excluded)] == excluded
+
+
+def test_new_trends_still_outrank_non_growing_trends():
+    ranked = _hashtags(
+        [("fresh", 5), ("fall", 40)],
+        {"fall": 90.0},
+        include_non_growing=True,
+    )
+
+    assert [t.value for t in ranked] == ["fresh", "fall"]
+    assert ranked[0].is_new is True
+
+
+def test_full_category_is_unchanged_when_non_growing_trends_are_included():
+    today = [(f"grow{index}", 20 + index) for index in range(10)] + [("fall", 30)]
+    previous = {f"grow{index}": 5.0 for index in range(10)} | {"fall": 60.0}
+
+    excluded = _hashtags(today, previous, include_non_growing=False)
+    included = _hashtags(today, previous, include_non_growing=True)
+
+    assert len(excluded) == 10
+    assert [t.value for t in included] == [t.value for t in excluded]
+    assert "fall" not in {t.value for t in included}
+
+
+def test_trend_status_names_each_trajectory():
+    def trend(growth, *, is_new=False):
+        return ActiveTrend(
+            platform=Platform.TIKTOK,
+            category=ElementCategory.HASHTAG,
+            value="x",
+            frequency=5,
+            relative_frequency=5.0,
+            growth_rate_percent=growth,
+            is_new=is_new,
+            collected_on=COLLECTED_ON,
+        )
+
+    assert trend_status(trend(None, is_new=True)) == "New"
+    assert trend_status(trend(12.0)) == "Growing"
+    assert trend_status(trend(0.0)) == "Steady"
+    assert trend_status(trend(-12.0)) == "Declining"

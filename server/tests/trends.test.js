@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { formatTrendPlatforms } from '../src/routes/trends.js';
+import { formatTrendPlatforms, trendStatus } from '../src/routes/trends.js';
 
 const catalog = [
   { platform_id: 'tt-id', name: 'TikTok' },
@@ -79,4 +79,37 @@ test('formatTrendPlatforms groups rows from the active_trend view', () => {
   ).filter(({ id }) => id === 'tt-id');
 
   assert.equal(platform.hashtag[0].value, '#currentlypopular');
+});
+
+test('trendStatus names each trajectory', () => {
+  assert.equal(trendStatus(null), 'New');
+  assert.equal(trendStatus(undefined), 'New');
+  assert.equal(trendStatus(12.5), 'Growing');
+  assert.equal(trendStatus(0), 'Steady');
+  assert.equal(trendStatus(-8.3), 'Declining');
+});
+
+test('formatTrendPlatforms labels steady and declining trends', () => {
+  const row = (rank, tgr) => ({
+    history_id: `history-${rank}`,
+    run_id: 'run-tt',
+    rank,
+    value: `value-${rank}`,
+    count: 10 - rank,
+    tgr,
+    category: { name: 'hashtag' },
+  });
+
+  const platforms = formatTrendPlatforms(
+    catalog,
+    [{ platformId: 'tt-id', run: { run_id: 'run-tt', run_date: '2026-11-08' } }],
+    [row(1, null), row(2, 12.5), row(3, 0), row(4, -8.3)]
+  );
+
+  const tiktok = platforms.find(({ id }) => id === 'tt-id');
+  assert.deepEqual(
+    tiktok.hashtag.map(({ status }) => status),
+    ['New', 'Growing', 'Steady', 'Declining']
+  );
+  assert.equal(tiktok.hashtag[3].tgr, -8.3);
 });

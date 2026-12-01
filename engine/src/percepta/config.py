@@ -24,6 +24,17 @@ def _positive_int(name: str, value: str | None, default: int) -> int:
     return parsed
 
 
+def _flag(name: str, value: str | None, default: bool) -> bool:
+    if value is None:
+        return default
+    normalized = value.strip().casefold()
+    if normalized in {"1", "true", "yes", "on"}:
+        return True
+    if normalized in {"0", "false", "no", "off"}:
+        return False
+    raise SettingsError(f"{name} must be a boolean")
+
+
 @dataclass(frozen=True)
 class Settings:
     apify_api_token: str | None
@@ -49,6 +60,7 @@ class Settings:
     stability_window_days: int = 3
     stability_min_days: int = 2
     apify_wait_timeout_seconds: int = 1500
+    include_non_growing_trends: bool = True
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None) -> Settings:
@@ -142,6 +154,11 @@ class Settings:
             ),
             apify_wait_timeout_seconds=_positive_int(
                 "APIFY_WAIT_TIMEOUT_SECONDS", env.get("APIFY_WAIT_TIMEOUT_SECONDS") or None, 1500
+            ),
+            include_non_growing_trends=_flag(
+                "INCLUDE_NON_GROWING_TRENDS",
+                env.get("INCLUDE_NON_GROWING_TRENDS") or None,
+                True,
             ),
         )
 
