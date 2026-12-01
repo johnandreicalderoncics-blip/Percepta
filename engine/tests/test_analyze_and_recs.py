@@ -14,6 +14,7 @@ from percepta.recommendations import (
     generate_recommendations,
     select_candidates,
     strip_hashtags,
+    trend_reason,
 )
 
 KEY = "k" * 32
@@ -70,7 +71,7 @@ TRENDS = [
 ]
 
 
-def test_select_candidates_skips_used_and_orders_by_tgr():
+def test_select_candidates_skips_used_and_orders_by_rank():
     picked = select_candidates(TRENDS, {"hashtags": ["#FYP"], "keywords": [], "audio_title": None})
     hashtags = [c.value for c in picked if c.category == "hashtag"]
     assert hashtags == ["ootd", "skincare"]
@@ -171,3 +172,26 @@ def test_suggestions_name_the_off_trend_element_and_reason():
     assert result.items[0].reason == "rising, TGR +40%"
     assert result.items[1].replaces is None
     assert result.items[1].reason == "New"
+
+
+def test_declining_candidates_never_outrank_new_ones():
+    # rank is the engine's own order: the New trend at rank 1 must come first
+    # even though the declining trend carries a numeric TGR.
+    trends = [
+        TrendCandidate("d1", "hashtag", "fading", -90.0, 2),
+        TrendCandidate("n1", "hashtag", "fresh", None, 1),
+    ]
+
+    picked = select_candidates(trends, {"hashtags": [], "keywords": [], "audio_title": None})
+
+    assert [c.value for c in picked] == ["fresh", "fading"]
+
+
+def test_trend_reason_names_the_trajectory():
+    def candidate(tgr):
+        return TrendCandidate("h", "hashtag", "x", tgr, 1)
+
+    assert trend_reason(candidate(None)) == "New"
+    assert trend_reason(candidate(40.0)) == "rising, TGR +40%"
+    assert trend_reason(candidate(0.0)) == "steady, TGR +0%"
+    assert trend_reason(candidate(-12.0)) == "declining, TGR -12%"

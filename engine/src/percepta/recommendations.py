@@ -90,7 +90,7 @@ def select_candidates(
             if t.category == category
             and normalize_value(t.value, ElementCategory(category)) not in used[category]
         ]
-        pool.sort(key=lambda t: (t.tgr is None, -(t.tgr or 0.0), t.rank or 10**6))
+        pool.sort(key=lambda t: t.rank or 10**6)
         picked.extend(pool[:CANDIDATES_PER_CATEGORY])
     return picked
 
@@ -253,7 +253,11 @@ def _parse_response(response: dict[str, Any], candidates: list[TrendCandidate]) 
 def trend_reason(candidate: TrendCandidate) -> str:
     if candidate.tgr is None:
         return "New"
-    return f"rising, TGR {candidate.tgr:+.0f}%"
+    if candidate.tgr > 0:
+        return f"rising, TGR {candidate.tgr:+.0f}%"
+    if candidate.tgr < 0:
+        return f"declining, TGR {candidate.tgr:+.0f}%"
+    return "steady, TGR +0%"
 
 
 def _item(candidate: TrendCandidate) -> RecommendationItem:
