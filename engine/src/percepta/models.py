@@ -96,6 +96,14 @@ def _audio_title(value: str) -> str:
     return value
 
 
+def _is_generic_audio_title(value: str) -> bool:
+    return (
+        value in _GENERIC_AUDIO
+        or value.startswith("original sound")
+        or value.startswith("original audio")
+    )
+
+
 _GENERIC_AUDIO = {
     "original audio",
     "original sound",
@@ -109,8 +117,14 @@ _GENERIC_AUDIO = {
 
 
 def is_generic_audio(value: str) -> bool:
-    title = _audio_title(normalize_value(value or "", ElementCategory.AUDIO))
-    return title in _GENERIC_AUDIO or title.startswith("original sound") or title.startswith("original audio")
+    normalized = normalize_value(value or "", ElementCategory.AUDIO)
+    title = _audio_title(normalized)
+    has_artist = any(
+        separator in normalized
+        and bool(normalized.split(separator, 1)[1].strip())
+        for separator in _AUDIO_SEPARATORS
+    )
+    return _is_generic_audio_title(title) and not has_artist
 
 
 def audio_matches(submitted: str, trend_value: str) -> bool:
@@ -122,6 +136,10 @@ def audio_matches(submitted: str, trend_value: str) -> bool:
         return False
     if mine == theirs:
         return True
+    if _is_generic_audio_title(_audio_title(mine)) or _is_generic_audio_title(
+        _audio_title(theirs)
+    ):
+        return False
     return _audio_title(mine) == _audio_title(theirs)
 
 

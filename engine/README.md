@@ -133,10 +133,26 @@ Caption keyword fallback is deterministic and lexical (common stopwords removed,
 - `TGR = ((current relative frequency - previous relative frequency) / (previous relative frequency + 1)) * 100`, using frequencies normalized per 100 posts.
 - Relative frequency is occurrences per 100 sampled posts. No numeric TGR is emitted when there is no prior day or the prior frequency is zero.
 - TGR orders active rankings rather than gating them: `New` trends first, then growing, then non-growing (TGR zero or negative) worst-last. Non-growing items only occupy slots that `New` and growing items leave empty, so adding them never changes the ranks above. Set `INCLUDE_NON_GROWING_TRENDS=false` to exclude them, as earlier versions did.
+- Generic audio labels such as “Original sound” are excluded when no artist is available; with an artist name, the combined title-and-artist value is eligible and only matches the same artist.
 - The minimum trend occurrence threshold defaults to five and is configurable through `MIN_TREND_OCCURRENCES`.
 - TGR and frequency select active trends; PFS does not weight or reuse TGR.
 - `PFS = matched elements / unique counted video elements * 100`; one audio title, up to five hashtags, and up to five keywords are considered. Elements are deduplicated within their metadata category after normalization. Overall PFS requires at least three elements; category scores use the same formula within each populated category.
 - Raw post metadata is deleted by the atomic publish RPC after the daily snapshot is committed.
+
+## Top-10 fill-rate audit
+
+Use the read-only report to compare the published top-10 fill count with
+single-day threshold sensitivity for a date range:
+
+```powershell
+python scripts/fill_rate_report.py --from 2026-11-01 --to 2026-12-01
+```
+
+The report uses the latest append-only refresh for each collection run when one
+exists, and includes the preceding stability-window days when calculating the
+first requested date. Threshold-sensitivity values use the local engine
+settings; the `active_filled_of_10` column is the count actually published for
+that run. The report does not change trend eligibility or `DAILY_SAMPLE_SIZE`.
 
 ## Tests
 

@@ -360,17 +360,23 @@ def test_complete_keywords_fills_from_caption_then_transcript_then_ocr():
     assert result == ("bazaar", "handmade", "charms", "sale", "keychain")
 
 
-def test_generic_original_audio_is_never_a_trend_or_match():
+def test_original_audio_with_artist_can_rank_and_matches_only_that_artist():
     from percepta.models import audio_matches
 
     ranked = rank_active_trends(
-        [frequency(ElementCategory.AUDIO, "original audio — androosgameplay", 9),
+        [frequency(ElementCategory.AUDIO, "original audio", 10),
+         frequency(ElementCategory.AUDIO, "original audio — androosgameplay", 9),
          frequency(ElementCategory.AUDIO, "Guzarish — Satinder", 6)],
         previous_frequencies=None,
         minimum_occurrences=5,
     )
-    assert [t.value for t in ranked] == ["Guzarish — Satinder"]
+    assert [t.value for t in ranked] == [
+        "original audio — androosgameplay",
+        "Guzarish — Satinder",
+    ]
     assert not audio_matches("pasilyo", "original sound — someone")
+    assert audio_matches("original sound — someone", "original sound — someone")
+    assert not audio_matches("original sound — someone", "original sound — someone else")
 
 
 def _hashtags(today, previous, *, include_non_growing):
