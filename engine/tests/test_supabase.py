@@ -181,6 +181,39 @@ async def test_repository_uses_existing_schema_rpc_and_additive_staging():
 
 
 @pytest.mark.asyncio
+async def test_has_successful_run_checks_the_platform_and_utc_date():
+    requests = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if request.url.path.endswith("/platform"):
+            return httpx.Response(
+                200,
+                json=[
+                    {"platform_id": "tiktok-id", "name": "TikTok"},
+                    {"platform_id": "instagram-id", "name": "Instagram Reels"},
+                ],
+            )
+        if request.url.path.endswith("/collection_run"):
+            return httpx.Response(200, json=[{"run_id": "run-uuid"}])
+        return httpx.Response(404)
+
+    client = httpx.AsyncClient(
+        base_url="https://project.supabase.co/rest/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    repository = SupabaseRepository(repo_settings(), http_client=client)
+
+    assert await repository.has_successful_run(
+        Platform.TIKTOK, date(2026, 10, 19)
+    )
+    assert requests[1].url.params["platform_id"] == "eq.tiktok-id"
+    assert requests[1].url.params["run_date"] == "eq.2026-10-19"
+    assert requests[1].url.params["status"] == "eq.successful"
+    await client.aclose()
+
+
+@pytest.mark.asyncio
 async def test_repository_refreshes_a_completed_snapshot_with_an_append_only_rpc():
     requests = []
 

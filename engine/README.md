@@ -124,6 +124,10 @@ python -m percepta.daily
 
 The command collects exactly `DAILY_SAMPLE_SIZE` eligible posts per platform, stages normalized metadata, reads the previous UTC day's frequencies, computes the new snapshot, and publishes through a single Supabase transaction. If either platform returns fewer than the configured number of eligible posts or a step fails, that run is marked incomplete/failed; active trends are not replaced. The setting defaults to 100 and can be lowered (no higher than 100) for temporary testing. A full day of history is required for numeric TGR. First-day items are labeled `New`; a prior zero frequency also yields `New` without a percentage.
 
+If a successful run already exists for a platform on the current UTC date, a
+repeat scheduled or manual invocation skips that platform. Failed or incomplete
+runs remain retryable.
+
 For an approved same-day refresh, `SupabaseRepository.refresh_daily_snapshot` appends a replacement frequency snapshot without deleting immutable trend history. Active-trend reads use the latest refresh for the latest successful run, and the refreshed frequencies are used as the next day's comparison baseline.
 
 Caption keyword fallback is deterministic and lexical (common stopwords removed, candidate unigrams/bigrams ranked by frequency); it is not a transcript or semantic extraction. Actor-provided `keywords`/`topics` take precedence. PFS uses exact normalized matching for audio and hashtags, and Grok for keyword matches. Grok errors fail scoring rather than being counted as non-matches.

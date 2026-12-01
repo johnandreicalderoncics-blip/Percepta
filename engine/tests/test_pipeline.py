@@ -7,6 +7,7 @@ from percepta.apify import IncompleteSampleError
 from percepta.config import Settings
 from percepta.models import ElementCategory, Platform, VideoPost
 from percepta.pipeline import run_platform_daily
+from percepta.supabase import SupabaseError
 
 
 NOW = datetime(2026, 10, 19, 12, tzinfo=UTC)
@@ -35,8 +36,10 @@ def posts(count=100):
 class FakeCollector:
     def __init__(self, result):
         self.result = result
+        self.calls = []
 
     async def collect(self, platform, *, now=None):
+        self.calls.append((platform, now))
         if isinstance(self.result, Exception):
             raise self.result
         return self.result
@@ -50,9 +53,17 @@ class FakeRepository:
         self.calls = []
         self.previous = None
         self.published = ()
+        self.successful_runs = set()
+        self.begin_error = None
+
+    async def has_successful_run(self, platform, collected_on):
+        return (platform, collected_on) in self.successful_runs
 
     async def begin_run(self, platform, collected_on):
         self.calls.append(("begin", platform, collected_on))
+        if self.begin_error:
+            self.successful_runs.add((platform, collected_on))
+            raise self.begin_error
         return "run-1"
 
     async def stage_posts(self, run_id, platform, records):
@@ -91,6 +102,44 @@ async def test_pipeline_publishes_only_a_full_snapshot_and_uses_previous_day():
     assert repository.calls[1] == ("stage", "run-1", 100)
     assert repository.calls[2][1].isoformat() == "2026-10-18"
     assert repository.calls[-1][0] == "publish"
+
+
+@pytest.mark.asyncio
+async def test_pipeline_skips_collection_when_platform_already_succeeded_today():
+    repository = FakeRepository()
+    repository.successful_runs.add((Platform.TIKTOK, NOW.date()))
+    collector = FakeCollector(posts())
+
+    result = await run_platform_daily(
+        settings(),
+        Platform.TIKTOK,
+        now=NOW,
+        collector=collector,
+        repository=repository,
+    )
+
+    assert result is None
+    assert repository.calls == []
+    assert collector.calls == []
+
+
+@pytest.mark.asyncio
+async def test_pipeline_skips_when_another_run_succeeds_after_preflight():
+    repository = FakeRepository()
+    repository.begin_error = SupabaseError("collection run already exists")
+    collector = FakeCollector(posts())
+
+    result = await run_platform_daily(
+        settings(),
+        Platform.TIKTOK,
+        now=NOW,
+        collector=collector,
+        repository=repository,
+    )
+
+    assert result is None
+    assert [call[0] for call in repository.calls] == ["begin"]
+    assert collector.calls == []
 
 
 @pytest.mark.asyncio
@@ -133,6 +182,9 @@ class FailingPublisher(FakeRepository):
     def __init__(self, delegate):
         self.delegate = delegate
         self.calls = delegate.calls
+
+    async def has_successful_run(self, platform, collected_on):
+        return await self.delegate.has_successful_run(platform, collected_on)
 
     async def begin_run(self, platform, collected_on):
         return await self.delegate.begin_run(platform, collected_on)

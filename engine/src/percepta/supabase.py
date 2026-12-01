@@ -56,6 +56,49 @@ class SupabaseRepository:
             raise SupabaseError("start_collection_run did not return a run ID")
         return result
 
+    async def has_successful_run(
+        self, platform: Platform, collected_on: date
+    ) -> bool:
+        platform_names = {
+            Platform.TIKTOK: "TikTok",
+            Platform.INSTAGRAM_REELS: "Instagram Reels",
+        }
+        name = platform_names.get(platform)
+        if not name:
+            return False
+
+        platform_response = await self._request(
+            "GET",
+            "/platform",
+            params={"select": "platform_id,name"},
+        )
+        platform_rows = platform_response.json()
+        if not isinstance(platform_rows, list):
+            raise SupabaseError("platform query returned an invalid response")
+        platform_ids = [
+            row.get("platform_id")
+            for row in platform_rows
+            if str(row.get("name", "")).strip().casefold() == name.casefold()
+        ]
+        if not platform_ids:
+            return False
+
+        run_response = await self._request(
+            "GET",
+            "/collection_run",
+            params={
+                "platform_id": f"eq.{platform_ids[0]}",
+                "run_date": f"eq.{collected_on.isoformat()}",
+                "status": "eq.successful",
+                "select": "run_id",
+                "limit": "1",
+            },
+        )
+        run_rows = run_response.json()
+        if not isinstance(run_rows, list):
+            raise SupabaseError("collection run query returned an invalid response")
+        return bool(run_rows)
+
     async def stage_posts(
         self, run_id: str, platform: Platform, posts: Sequence[VideoPost]
     ) -> None:

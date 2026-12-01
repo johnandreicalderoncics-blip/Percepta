@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Mapping, Protocol, Sequence
@@ -14,7 +15,10 @@ from percepta.engine import (
     rank_active_trends,
 )
 from percepta.models import Platform, TrendFrequency, VideoPost
-from percepta.supabase import SupabaseRepository
+from percepta.supabase import SupabaseError, SupabaseRepository
+
+
+logger = logging.getLogger(__name__)
 
 
 class Collector(Protocol):
@@ -26,6 +30,10 @@ class Collector(Protocol):
 
 
 class TrendRepository(Protocol):
+    async def has_successful_run(
+        self, platform: Platform, collected_on: date
+    ) -> bool: ...
+
     async def begin_run(self, platform: Platform, collected_on: date) -> str: ...
 
     async def stage_posts(
@@ -72,7 +80,7 @@ async def run_platform_daily(
     now: datetime | None = None,
     collector: Collector | None = None,
     repository: TrendRepository | None = None,
-) -> DailyCollectionResult:
+) -> DailyCollectionResult | None:
     current_time = now or datetime.now(UTC)
     current_time = (
         current_time.replace(tzinfo=UTC)
@@ -83,12 +91,30 @@ async def run_platform_daily(
     owns_collector = collector is None
     owns_repository = repository is None
     repository = repository or SupabaseRepository(settings)
-    collector = collector or FailoverCollector(settings)
 
     run_id: str | None = None
     observed_sample_size = 0
     try:
-        run_id = await repository.begin_run(platform, collected_on)
+        if await repository.has_successful_run(platform, collected_on):
+            logger.info(
+                "Skipping collection with existing successful run platform=%s date=%s",
+                platform.value,
+                collected_on.isoformat(),
+            )
+            return None
+        try:
+            run_id = await repository.begin_run(platform, collected_on)
+        except SupabaseError:
+            if not await repository.has_successful_run(platform, collected_on):
+                raise
+            logger.info(
+                "Skipping collection after another run succeeded platform=%s date=%s",
+                platform.value,
+                collected_on.isoformat(),
+            )
+            return None
+        if collector is None:
+            collector = FailoverCollector(settings)
         posts = await collector.collect(platform, now=current_time)
         observed_sample_size = len(posts)
         if observed_sample_size != settings.daily_sample_size:
@@ -151,7 +177,7 @@ async def run_platform_daily(
             )
         raise
     finally:
-        if owns_collector:
+        if owns_collector and collector is not None:
             await collector.aclose()
         if owns_repository:
             await repository.aclose()
@@ -166,9 +192,9 @@ async def run_daily_collection(
     failures: list[str] = []
     for platform in Platform:
         try:
-            results.append(
-                await run_platform_daily(settings, platform, now=now)
-            )
+            result = await run_platform_daily(settings, platform, now=now)
+            if result is not None:
+                results.append(result)
         except Exception as exc:
             failures.append(f"{platform.value}: {exc}")
     if failures:
