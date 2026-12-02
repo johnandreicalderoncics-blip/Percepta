@@ -11,8 +11,10 @@ Three apps, one Supabase Postgres database:
 | Folder | Stack | Hosted on |
 |---|---|---|
 | `percepta-react/` | React 19 + Vite SPA, plus a Cloudflare Worker (`worker/index.js`) | Cloudflare Workers |
-| `server/` | Node 22 Express API (ESM, no build step) | Railway |
-| `engine/` | Python 3.11+ FastAPI package `percepta` (`src/` layout) | A team PC exposed via ngrok (`start-engine.ps1`); daily collection on GitHub Actions |
+| `server/` | Node 22 Express API (ESM, no build step) | OVHcloud VPS, Docker container `express` behind Caddy |
+| `engine/` | Python 3.11+ FastAPI package `percepta` (`src/` layout) | Same VPS, container `engine` (internal only); daily collection on GitHub Actions |
+
+`deploy/` holds the VPS stack: `Caddyfile`, `docker-compose.yml`, provisioning scripts and `update.sh` (run from the repo root: `bash deploy/update.sh engine|server|web|all`). The real `deploy/.env` lives only on the VPS.
 
 `scrapper/` is the old name of `engine/` (leftover file only). `.kiro/specs/` holds requirement/design docs from earlier feature work. `DEPLOYMENT.md` is the source of truth for hosting and env vars.
 
@@ -49,8 +51,8 @@ python -m venv .venv; .\.venv\Scripts\python -m pip install -e ".[dev]"
 
 ### Request path
 ```
-browser ─► Cloudflare Worker ─/api/*─► Express (Railway) ─► Supabase (service role)
-                │                          └─► engine (X-API-Key) ─► Supabase, xAI Grok
+browser ─► Cloudflare Worker ─/api/*─► Caddy (VPS) ─► Express ─► Supabase (service role)
+                │                                       └─► engine:8000 (X-API-Key) ─► Supabase, xAI Grok
          static dist/ (SPA fallback)
 GitHub Actions cron ─► python -m percepta.daily ─► Apify ─► Supabase
 ```
@@ -62,7 +64,7 @@ GitHub Actions cron ─► python -m percepta.daily ─► Apify ─► Supabase
 - Auth is custom, not Supabase Auth: bcrypt passwords (`auth/passwords.js`), a signed `percepta_session` cookie (`auth/sessions.js`), OTP codes for verify/reset (`auth/tokens.js`, emailed via Resend in `mailer.js`; with `DEV_EXPOSE_OTP=true` and non-production, the code is returned in the response). Users have role `admin`/`user` and an approval status that gates login (`server/migrations/001_user_approval_status.sql`).
 - `middleware/originCheck.js` is the CSRF guard: non-GET requests whose Origin differs from `ALLOWED_ORIGIN` (or the Host) get a 403. This is why the Vite proxy keeps `changeOrigin` off.
 - Throw `ApiError(status, message, details?)` from `http.js`; the error handler in `app.js` turns it into `{ error, details }` JSON, which the frontend's `ApiError` reads.
-- `trendScorer.js` is the only engine client (`/fit-score`, `/analyze`, `/collect`). It validates engine responses strictly and sends the `ngrok-skip-browser-warning` header.
+- `trendScorer.js` is the only engine client (`/fit-score`, `/analyze`, `/collect`). It validates engine responses strictly. In production `TREND_SCORER_URL` is `http://engine:8000` (the compose network).
 - Tests swap the Supabase client with `setDbForTests(createFakeDb({...tables}))` (`tests/helpers/fakeDb.js`), an in-memory query-builder fake. Extend the fake when a route uses a new Supabase call.
 
 ### Engine (`engine/src/percepta`)

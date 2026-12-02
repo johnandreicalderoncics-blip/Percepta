@@ -1,7 +1,5 @@
 import { ApiError } from './http.js';
 
-export const ENGINE_HEADERS = { 'ngrok-skip-browser-warning': 'true' };
-
 const isValidScore = (result, payload) =>
   result &&
   result.platform === payload.platform &&
@@ -49,7 +47,6 @@ export const scoreWithTrendEngine = async (
     response = await fetchImpl(`${url}/fit-score`, {
       method: 'POST',
       headers: {
-        ...ENGINE_HEADERS,
         'Content-Type': 'application/json',
         'X-API-Key': apiKey,
       },
@@ -100,7 +97,7 @@ export const analyzeWithTrendEngine = async (
   try {
     response = await fetchImpl(`${url}/analyze`, {
       method: 'POST',
-      headers: { ...ENGINE_HEADERS, 'X-API-Key': apiKey },
+      headers: { 'X-API-Key': apiKey },
       body: form,
       signal: AbortSignal.timeout(timeoutMs),
     });

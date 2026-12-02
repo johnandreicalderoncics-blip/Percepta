@@ -1,7 +1,6 @@
 import { Router } from 'express';
 import { getDb } from '../db.js';
 import { getConfig } from '../env.js';
-import { ENGINE_HEADERS } from '../trendScorer.js';
 import {
   ApiError,
   DEFAULT_STATUS,
@@ -150,7 +149,7 @@ router.post(
     try {
       response = await fetch(`${trendScorerUrl}/collect`, {
         method: 'POST',
-        headers: { ...ENGINE_HEADERS, 'X-API-Key': trendScorerApiKey },
+        headers: { 'X-API-Key': trendScorerApiKey },
         signal: AbortSignal.timeout(15_000),
       });
     } catch {
@@ -174,7 +173,7 @@ router.get(
     let engine = { ok: false };
     try {
       const t = Date.now();
-      const r = await fetch(`${trendScorerUrl}/healthz`, { headers: ENGINE_HEADERS, signal: AbortSignal.timeout(5_000) });
+      const r = await fetch(`${trendScorerUrl}/healthz`, { signal: AbortSignal.timeout(5_000) });
       engine = { ok: r.ok, latencyMs: Date.now() - t };
     } catch {
       engine = { ok: false };

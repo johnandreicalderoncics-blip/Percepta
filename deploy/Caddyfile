@@ -1,0 +1,55 @@
+# Percepta edge on the VPS.
+#
+# The public face of the site stays the existing Cloudflare Worker: it serves
+# the React build and proxies /api/* here. So this box only has to terminate
+# TLS and hand /api to Express — it serves no frontend.
+#
+# Why TLS at all, when the Worker is the only client? Because Workers' fetch
+# validates certificates and cannot be told not to. Without a certificate the
+# Worker-to-box leg would have to be plain HTTP, and that leg carries session
+# cookies, OTP codes and video uploads across the public internet.
+#
+# The hostname is a free DuckDNS subdomain; Caddy obtains and renews a real
+# Let's Encrypt certificate for it automatically. Replace PERCEPTA_HOSTNAME
+# below, or set it in deploy/.env as CADDY_HOSTNAME and EMAIL.
+
+# No global options block. An `email {$ACME_EMAIL}` directive here fails to
+# parse when the variable is empty — Caddy sees `email` with no argument and
+# refuses the whole config — and Caddy registers with Let's Encrypt fine
+# without one. To receive expiry warnings, uncomment and fill this in:
+#
+#   {
+#   	email you@example.com
+#   }
+
+{$CADDY_HOSTNAME} {
+	encode gzip zstd
+
+	# Everything here is the API. Anything else is a misrouted request, not a
+	# page — the frontend lives on the Worker.
+	handle /api/* {
+		reverse_proxy express:3001 {
+			transport http {
+				# Generous enough for a 100 MB upload on a slow connection.
+				# The analysis itself is asynchronous, so no request waits on
+				# the engine.
+				read_timeout 300s
+				write_timeout 300s
+			}
+		}
+	}
+
+	handle {
+		respond "Not found" 404
+	}
+
+	header {
+		X-Content-Type-Options nosniff
+		-Server
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}

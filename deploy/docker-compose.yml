@@ -1,0 +1,82 @@
+# Percepta, all of it, on one box.
+#
+#   caddy   -> the only service with published ports; terminates TLS and serves
+#              the React build, proxying /api/* to express
+#   express -> the API; holds the Supabase service-role key
+#   engine  -> Whisper, EasyOCR, Grok; ~1.7 GB resident
+#
+# `expose` rather than `ports` for express and engine is load-bearing. Docker
+# writes its own iptables rules and a published port bypasses ufw entirely —
+# the firewall would look correct while the engine sat on the open internet.
+#
+#   cd /home/ubuntu/percepta/deploy && docker compose up -d
+
+name: percepta
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    env_file: .env
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # caddy_data holds the Let's Encrypt certificate and account key. Keeping
+      # it a named volume is what stops a `docker compose down` from throwing
+      # the certificate away and re-requesting one on every restart — which is
+      # how people hit Let's Encrypt's rate limits.
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - express
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  express:
+    build:
+      context: ../server
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      # The engine is a neighbour on this network, not a tunnel. This is also
+      # the default in server/.env.example, which is where it started.
+      TREND_SCORER_URL: http://engine:8000
+    expose:
+      - "3001"
+    depends_on:
+      - engine
+    logging: *logging
+
+  engine:
+    build:
+      context: ../engine
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PORT: 8000
+      HOST: 0.0.0.0
+      # Load Whisper and EasyOCR at startup so the first check of the day is
+      # not 18 seconds slower than the rest. Measured: 100s warm, 118s cold.
+      ENGINE_WARMUP: "1"
+      # 360px frames: measured 59s of OCR against 242s at 720px, with the same
+      # content recovered. See extract.py for the numbers.
+      OCR_FRAME_WIDTH: "360"
+    expose:
+      - "8000"
+    # The engine is the memory hog on a 4 GB box. Capping it means a runaway
+    # analysis is killed rather than taking Express and Caddy down with it.
+    mem_limit: 2800m
+    logging: *logging
+
+volumes:
+  caddy_data:
+  caddy_config:

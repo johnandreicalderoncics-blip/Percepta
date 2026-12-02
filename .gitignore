@@ -16,3 +16,6 @@ __pycache__/
 # Build outputs
 dist/
 build/
+
+# VPS stack secrets; deploy/.env.example is the committed template
+deploy/.env

@@ -13,7 +13,11 @@
     "run_worker_first": ["/api/*"]
   },
   "vars": {
-    // Public URL of the Express backend on Railway. Not a secret.
-    "API_ORIGIN": "https://percepta-production-8fea.up.railway.app"
+    // Public URL of Caddy on the OVHcloud VPS, which proxies /api/* to the
+    // Express container; Express reaches the engine over the internal compose
+    // network. Not a secret. Baked in at deploy time: edit, then
+    // `npx wrangler deploy`. Railway (https://percepta-production-8fea.up.railway.app)
+    // stays deployed as a rollback target; switch this line back to use it.
+    "API_ORIGIN": "https://percepta-api.duckdns.org"
   }
 }
