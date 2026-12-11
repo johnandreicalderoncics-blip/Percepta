@@ -22,7 +22,8 @@
 -- carry-over never move. This mirrors the invariant documented above the sort in
 -- `rank_active_trends` (engine/src/percepta/engine.py).
 
-create or replace view public.active_trend_pool as
+create or replace view public.active_trend_pool
+with (security_invoker = on) as
 with pool_window as (
     select run.run_id,
            run.platform_id,
@@ -77,7 +78,13 @@ ranked_rows as (
            run.run_date,
            run.run_recency,
            refresh.sample_size,
-           refresh_row.refresh_row_id as history_id,
+           -- The trend_history row, not refresh_row_id: match_result and
+           -- recommendation_item both have a foreign key onto
+           -- trend_history.history_id, so a refresh_row_id here would make
+           -- every match against a refreshed run fail to insert. A refreshed
+           -- value with no trend_history row of its own cannot be referenced
+           -- by either table, so this join leaves it out of the pool.
+           history.history_id,
            refresh_row.category_id,
            refresh_row.value,
            refresh_row.frequency as count,
@@ -88,6 +95,10 @@ ranked_rows as (
       on refresh.run_id = run.run_id
     join public.trend_engine_snapshot_refresh_rows as refresh_row
       on refresh_row.refresh_id = refresh.refresh_id
+    join public.trend_history as history
+      on history.run_id = run.run_id
+     and history.category_id = refresh_row.category_id
+     and history.value = refresh_row.value
     where refresh_row.rank is not null
 ),
 deduped as (
@@ -178,8 +189,10 @@ begin
 end;
 $$;
 
--- Same access as the active_trend view it sits beside: service_role only.
--- Confirm against the live grants on public.active_trend before applying.
+-- service_role only. Deliberately tighter than the live grants on
+-- public.active_trend, which still carry every privilege for anon and
+-- authenticated; those are harmless there only because security_invoker leaves
+-- RLS to block them. Nothing but Express and the engine reads this view.
 revoke all on public.active_trend_pool from public, anon, authenticated;
 grant select on public.active_trend_pool to service_role;
 

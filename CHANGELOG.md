@@ -44,6 +44,24 @@
 - Share and the Wilson "Ranking uncertain" interval now divide by the sample size
   of the run each row was counted in, not the latest run's, which matters when a
   collection sampled fewer than 100 posts.
+- Found while applying this against the live database: `match_result.matched_history_id`
+  and `recommendation_item.history_id` are both foreign keys onto
+  `trend_history.history_id`, but the existing `active_trend` view hands back
+  `refresh_row_id` for a run that was refreshed, which neither table can accept. Any
+  video scored while the latest successful run had been refreshed through admin
+  "Refresh trends" would fail to save its matches. The pool avoids it by mapping each
+  refresh row back to its `trend_history` row and keeping the refresh's metrics; a
+  refreshed value with no `trend_history` row of its own (19 of 85 such rows today)
+  cannot be referenced by either table and is left out. `active_trend` itself still has
+  the bug.
+- The pool view is `security_invoker = on`, matching `active_trend`, and is granted to
+  `service_role` only. `active_trend`'s own grants still hand every privilege to `anon`
+  and `authenticated`; that is harmless only because `security_invoker` leaves RLS to
+  block them, and is worth tightening separately.
+- On the live data the pool takes TikTok from 12 active trends to 19 and Instagram Reels
+  from 19 to 21. TikTok's audio category had ranked nothing at all in the latest run and
+  now carries two. Both platforms' hashtag columns were already full at ten and are
+  untouched, which is the invariant holding in practice.
 - Chapter 3 needs a line defining the active trend set as the pooled last three
   successful collections. PFS denominators do not move, but the matched count can
   rise on days when a category was short, so scores are not strictly comparable
