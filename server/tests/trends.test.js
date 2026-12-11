@@ -18,7 +18,7 @@ test('formatTrendPlatforms groups the latest rows per platform and category', ()
     [
       {
         history_id: 'history-1',
-        run_id: 'run-tt',
+        platform_id: 'tt-id',
         rank: 1,
         value: '#food',
         count: 12,
@@ -27,7 +27,7 @@ test('formatTrendPlatforms groups the latest rows per platform and category', ()
       },
       {
         history_id: 'history-2',
-        run_id: 'run-ig',
+        platform_id: 'ig-id',
         rank: 1,
         value: 'original sound',
         count: 8,
@@ -36,7 +36,7 @@ test('formatTrendPlatforms groups the latest rows per platform and category', ()
       },
       {
         history_id: 'ignored',
-        run_id: 'run-tt',
+        platform_id: 'tt-id',
         rank: null,
         value: 'not active',
         count: 3,
@@ -63,13 +63,13 @@ test('formatTrendPlatforms returns empty platform groups before first collection
   assert.ok(platforms.every((platform) => platform.audio.length === 0));
 });
 
-test('formatTrendPlatforms groups rows from the active_trend view', () => {
+test('formatTrendPlatforms groups rows from the active trend pool', () => {
   const [platform] = formatTrendPlatforms(
     catalog,
     [{ platformId: 'tt-id', run: { run_id: 'run-tt', run_date: '2026-11-13' } }],
     [{
       history_id: 'refresh-row-1',
-      run_id: 'run-tt',
+      platform_id: 'tt-id',
       rank: 1,
       value: '#currentlypopular',
       count: 15,
@@ -92,7 +92,7 @@ test('trendStatus names each trajectory', () => {
 test('formatTrendPlatforms labels steady and declining trends', () => {
   const row = (rank, tgr) => ({
     history_id: `history-${rank}`,
-    run_id: 'run-tt',
+    platform_id: 'tt-id',
     rank,
     value: `value-${rank}`,
     count: 10 - rank,
@@ -112,4 +112,49 @@ test('formatTrendPlatforms labels steady and declining trends', () => {
     ['New', 'Growing', 'Steady', 'Declining']
   );
   assert.equal(tiktok.hashtag[3].tgr, -8.3);
+});
+
+test('formatTrendPlatforms keeps the current run ahead of carried-over rows', () => {
+  // The pool view ranks the latest run's rows first and fills the remaining
+  // slots with recent ones, each carrying the sample size it was counted in.
+  const platforms = formatTrendPlatforms(
+    catalog,
+    [{ platformId: 'tt-id', run: { run_id: 'run-tt', run_date: '2026-12-11', sample_size: 100 } }],
+    [
+      {
+        history_id: 'today-1',
+        platform_id: 'tt-id',
+        rank: 1,
+        run_rank: 1,
+        value: '#a',
+        count: 18,
+        tgr: null,
+        sample_size: 100,
+        last_seen_on: '2026-12-11',
+        is_carried_over: false,
+        category_name: 'hashtag',
+      },
+      {
+        history_id: 'carried-1',
+        platform_id: 'tt-id',
+        rank: 2,
+        run_rank: 4,
+        value: '#b',
+        count: 9,
+        tgr: 6.5,
+        sample_size: 50,
+        last_seen_on: '2026-12-09',
+        is_carried_over: true,
+        category_name: 'hashtag',
+      },
+    ]
+  );
+
+  const tiktok = platforms.find(({ id }) => id === 'tt-id');
+  assert.deepEqual(tiktok.hashtag.map(({ value }) => value), ['#a', '#b']);
+  assert.equal(tiktok.hashtag[0].isCarriedOver, false);
+  assert.equal(tiktok.hashtag[1].isCarriedOver, true);
+  assert.equal(tiktok.hashtag[1].lastSeenOn, '2026-12-09');
+  // The carried-over row keeps its own denominator, not the latest run's 100.
+  assert.equal(tiktok.hashtag[1].sampleSize, 50);
 });

@@ -29,6 +29,11 @@ class ActiveTrend:
     growth_rate_percent: float | None
     is_new: bool
     collected_on: date
+    # Set when the trend comes from the active trend pool rather than from a
+    # freshly ranked sample: `last_seen_on` is the run date the metrics above
+    # were measured on, which for a carried-over trend is an earlier run.
+    last_seen_on: date | None = None
+    is_carried_over: bool = False
 
 
 @dataclass(frozen=True)

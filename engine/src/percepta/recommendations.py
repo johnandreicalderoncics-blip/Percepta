@@ -6,7 +6,7 @@ import logging
 import re
 import uuid
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 import httpx
@@ -51,6 +51,11 @@ class TrendCandidate:
     value: str
     tgr: float | None
     rank: int | None
+    # A pooled candidate carried over from an earlier run: its TGR was measured
+    # on `last_seen_on`, not today, so it must not be described in the present
+    # tense. `rank` is the pool rank.
+    last_seen_on: date | None = None
+    is_carried_over: bool = False
 
 
 CANDIDATES_PER_CATEGORY = 5
@@ -164,7 +169,8 @@ def _build_prompt(
     )
     metadata = "\n".join(f"- {k}: {v}" for k, v in video_metadata.items() if v)
     listing = "\n".join(
-        f'- id={i} [{c.category}] "{c.value}" (TGR: {"new" if c.tgr is None else f"{c.tgr:.1f}%"})'
+        f'- id={i} [{c.category}] "{c.value}" (TGR: {"new" if c.tgr is None else f"{c.tgr:.1f}%"}'
+        f'{f", last measured {c.last_seen_on.isoformat()}" if c.is_carried_over and c.last_seen_on else ""})'
         for i, c in enumerate(candidates)
     ) or "- (no candidate trends available)"
     return f"""Platform: {platform_name}
@@ -251,13 +257,20 @@ def _parse_response(response: dict[str, Any], candidates: list[TrendCandidate]) 
 
 
 def trend_reason(candidate: TrendCandidate) -> str:
+    # A carried-over candidate's TGR comes from the run where it last ranked,
+    # so the reason says when it was measured instead of implying "today".
+    asof = (
+        f" as of {candidate.last_seen_on.isoformat()}"
+        if candidate.is_carried_over and candidate.last_seen_on
+        else ""
+    )
     if candidate.tgr is None:
-        return "New"
+        return f"New{asof}" if asof else "New"
     if candidate.tgr > 0:
-        return f"rising, TGR {candidate.tgr:+.0f}%"
+        return f"rising, TGR {candidate.tgr:+.0f}%{asof}"
     if candidate.tgr < 0:
-        return f"declining, TGR {candidate.tgr:+.0f}%"
-    return "steady, TGR +0%"
+        return f"declining, TGR {candidate.tgr:+.0f}%{asof}"
+    return f"steady, TGR +0%{asof}"
 
 
 def _item(candidate: TrendCandidate) -> RecommendationItem:

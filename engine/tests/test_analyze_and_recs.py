@@ -1,4 +1,6 @@
 import json
+from dataclasses import replace
+from datetime import date
 
 import httpx
 import pytest
@@ -185,6 +187,24 @@ def test_declining_candidates_never_outrank_new_ones():
     picked = select_candidates(trends, {"hashtags": [], "keywords": [], "audio_title": None})
 
     assert [c.value for c in picked] == ["fresh", "fading"]
+
+
+def test_trend_reason_dates_a_carried_over_candidate():
+    # A pooled candidate's TGR was measured on the run where it last ranked, so
+    # the reason must not read as a statement about today.
+    carried = TrendCandidate(
+        "h",
+        "hashtag",
+        "x",
+        40.0,
+        1,
+        last_seen_on=date(2026, 12, 9),
+        is_carried_over=True,
+    )
+    assert trend_reason(carried) == "rising, TGR +40% as of 2026-12-09"
+    assert trend_reason(replace(carried, tgr=None)) == "New as of 2026-12-09"
+    # Same metrics, measured in the current run: unchanged wording.
+    assert trend_reason(replace(carried, is_carried_over=False)) == "rising, TGR +40%"
 
 
 def test_trend_reason_names_the_trajectory():
