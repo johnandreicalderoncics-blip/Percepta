@@ -62,6 +62,16 @@ async def test_analyze_rejects_non_video_extension():
     assert r.status_code == 422
 
 
+def test_ocr_uses_configured_frame_width(monkeypatch, tmp_path):
+    commands = []
+    monkeypatch.setattr(extraction, "FRAME_WIDTH", 360)
+    monkeypatch.setattr(extraction, "_run", lambda command: commands.append(command))
+
+    assert extraction.read_onscreen_text(tmp_path / "video.mp4", tmp_path) == ""
+    filter_arg = commands[0][commands[0].index("-vf") + 1]
+    assert "scale=360:-2" in filter_arg
+
+
 TRENDS = [
     TrendCandidate("h1", "hashtag", "ootd", 40.0, 2),
     TrendCandidate("h2", "hashtag", "fyp", 90.0, 1),
