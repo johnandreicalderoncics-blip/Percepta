@@ -92,6 +92,14 @@ The deploy output prints the binding back — check it says the VPS URL. Uploads
 go through the Worker, so Cloudflare's 100 MB request limit is also the app's
 upload limit.
 
+The public frontend domain is `blingify.percepta.fun`. Add it as a Custom
+Domain for the `percepta` Worker in Cloudflare Workers & Pages, and make sure
+the domain's DNS is managed by Cloudflare. The API remains on
+`percepta-api.duckdns.org`; do not set `API_ORIGIN` to the frontend domain.
+On the VPS, set `ALLOWED_ORIGIN=https://blingify.percepta.fun` in `deploy/.env`
+and restart the stack so Express accepts authenticated POST requests from the
+new site origin.
+
 To confirm which backend is live, call `/api/health` through the site and
 compare `uptimeSeconds` with the VPS directly. Railway
 (`percepta-production-8fea.up.railway.app`) remains deployed as a rollback

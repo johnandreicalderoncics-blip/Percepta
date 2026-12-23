@@ -13,6 +13,7 @@ logger = logging.getLogger("percepta.extract")
 ALLOWED_SUFFIXES = {".mp4", ".mov", ".webm", ".m4v"}
 FRAME_INTERVAL_SECONDS = float(os.environ.get("OCR_FRAME_INTERVAL_SECONDS", "2"))
 MAX_FRAMES = int(os.environ.get("OCR_MAX_FRAMES", "30"))
+FRAME_WIDTH = int(os.environ.get("OCR_FRAME_WIDTH", "360"))
 
 
 class ExtractionError(RuntimeError):
@@ -75,7 +76,8 @@ def transcribe(video: Path, workdir: Path) -> str:
 def read_onscreen_text(video: Path, workdir: Path) -> str:
     pattern = workdir / "frame_%03d.jpg"
     _run([
-        "ffmpeg", "-y", "-i", str(video), "-vf", f"fps=1/{FRAME_INTERVAL_SECONDS},scale=720:-2",
+        "ffmpeg", "-y", "-i", str(video), "-vf",
+        f"fps=1/{FRAME_INTERVAL_SECONDS},scale={FRAME_WIDTH}:-2",
         "-frames:v", str(MAX_FRAMES), str(pattern),
     ])
     reader = _ocr_reader()
