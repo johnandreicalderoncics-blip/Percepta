@@ -146,3 +146,6 @@ export const analyzeVideoFile = async (videoId, file) => {
 export const fetchAdminHealth = () => request('/admin/health');
 export const refreshTrends = () => request('/admin/trends/refresh', { method: 'POST' });
 export const fetchAdminAnalytics = () => request('/admin/analytics');
+export const fetchAdminCollectionRuns = () => request('/admin/collection-runs');
+export const fetchAdminActivity = ({ page = 1, limit = 20 } = {}) =>
+  request(`/admin/activity?page=${encodeURIComponent(page)}&limit=${encodeURIComponent(limit)}`);

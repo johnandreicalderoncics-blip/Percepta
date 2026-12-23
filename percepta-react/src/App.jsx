@@ -18,6 +18,7 @@ import AdminOverview from './pages/AdminOverview/AdminOverview';
 import AdminUsers from './pages/AdminUsers/AdminUsers';
 import AdminTrends from './pages/AdminTrends/AdminTrends';
 import AdminAnalytics from './pages/AdminAnalytics/AdminAnalytics';
+import AdminActivity from './pages/AdminActivity/AdminActivity';
 
 function App() {
   return (
@@ -58,6 +59,7 @@ function App() {
             <Route path="/admin/users" element={<AdminUsers />} />
             <Route path="/admin/trends" element={<AdminTrends />} />
             <Route path="/admin/analytics" element={<AdminAnalytics />} />
+            <Route path="/admin/activity" element={<AdminActivity />} />
             <Route path="/admin/settings" element={<Navigate to="/admin/overview" replace />} />
           </Route>
           <Route path="/admin-overview" element={<Navigate to="/admin/overview" replace />} />

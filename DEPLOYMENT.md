@@ -25,7 +25,8 @@ Nothing runs on a team member's PC. The site works with every laptop switched of
 ## 1. Supabase
 
 Run the SQL files in `engine/supabase/migrations/` in filename order, then
-`server/migrations/001_user_approval_status.sql`.
+`server/migrations/001_user_approval_status.sql` and
+`server/migrations/002_admin_audit_log.sql` in filename order.
 
 Before `202611220001_...`, enable **pg_cron** under Database → Extensions. That
 migration adds the `transcript` and `onscreen_text` columns and schedules the

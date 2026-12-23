@@ -7,6 +7,7 @@ const ROUTES = {
   '/admin/users': 'Users',
   '/admin/trends': 'Trend database',
   '/admin/analytics': 'Analytics',
+  '/admin/activity': 'Activity log',
 };
 
 const AdminHeader = () => {

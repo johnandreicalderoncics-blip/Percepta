@@ -9,6 +9,7 @@ const ADMIN_NAV_ITEMS = [
   { to: '/admin/users', label: 'Users', icon: 'users' },
   { to: '/admin/trends', label: 'Trend database', icon: 'database' },
   { to: '/admin/analytics', label: 'Analytics', icon: 'chart' },
+  { to: '/admin/activity', label: 'Activity log', icon: 'history' },
 ];
 
 const HealthRow = ({ label, state }) => (

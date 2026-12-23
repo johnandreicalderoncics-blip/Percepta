@@ -20,11 +20,129 @@ import { requireAdmin } from '../middleware/requireAdmin.js';
 const router = Router();
 
 const ADMIN_USER_COLUMNS = 'user_id, name, email, role, status, consent_at';
+const DEFAULT_ACTIVITY_LIMIT = 20;
+const MAX_ACTIVITY_LIMIT = 50;
+const OVERVIEW_RUN_LIMIT = 6;
+
+const writeAuditLog = async (db, req, { action, targetType, targetId, metadata = {} }) => {
+  const { error } = await db.from('admin_audit_log').insert({
+    actor_user_id: req.user.user_id,
+    action,
+    target_type: targetType,
+    target_id: targetId == null ? null : String(targetId),
+    metadata,
+  });
+  if (error) {
+    throw new ApiError(
+      500,
+      `The action completed, but its audit entry could not be saved: ${error.message}`
+    );
+  }
+};
 
 const requireUuidParam = (value, label) => {
   if (!isUuid(value)) throw new ApiError(400, `Invalid ${label} id.`);
   return value;
 };
+
+router.get(
+  '/collection-runs',
+  requireAuth,
+  requireAdmin,
+  asyncHandler(async (_req, res) => {
+    const db = getDb();
+    const { data: runs, error: runsError } = await db
+      .from('collection_run')
+      .select('run_id, platform_id, run_date, status, sample_size')
+      .order('run_date', { ascending: false })
+      .order('run_id', { ascending: false })
+      .limit(OVERVIEW_RUN_LIMIT);
+    if (runsError) throw new ApiError(500, `Failed to load collection runs: ${runsError.message}`);
+
+    if (!runs.length) {
+      return res.json({ runs: [] });
+    }
+
+    const runIds = runs.map((run) => run.run_id);
+    const platformIds = [...new Set(runs.map((run) => run.platform_id))];
+    const [detailsResult, platformsResult] = await Promise.all([
+      db
+        .from('trend_engine_run_details')
+        .select('run_id, run_status, started_at, completed_at')
+        .in('run_id', runIds),
+      db
+        .from('platform')
+        .select('platform_id, name')
+        .in('platform_id', platformIds),
+    ]);
+    if (detailsResult.error) {
+      throw new ApiError(500, `Failed to load collection run details: ${detailsResult.error.message}`);
+    }
+    if (platformsResult.error) {
+      throw new ApiError(500, `Failed to load collection platforms: ${platformsResult.error.message}`);
+    }
+
+    const detailsByRun = new Map(detailsResult.data.map((detail) => [detail.run_id, detail]));
+    const platformNames = new Map(
+      platformsResult.data.map((platform) => [platform.platform_id, platform.name])
+    );
+    res.json({
+      runs: runs.map((run) => ({
+        ...run,
+        platform_name: platformNames.get(run.platform_id) || 'Unknown platform',
+        ...detailsByRun.get(run.run_id),
+      })),
+    });
+  })
+);
+
+router.get(
+  '/activity',
+  requireAuth,
+  requireAdmin,
+  asyncHandler(async (req, res) => {
+    const page = Number(req.query.page ?? 1);
+    const limit = Number(req.query.limit ?? DEFAULT_ACTIVITY_LIMIT);
+    if (!Number.isInteger(page) || page < 1) {
+      throw new ApiError(400, 'Activity page must be a positive integer.');
+    }
+    if (!Number.isInteger(limit) || limit < 1 || limit > MAX_ACTIVITY_LIMIT) {
+      throw new ApiError(400, `Activity limit must be between 1 and ${MAX_ACTIVITY_LIMIT}.`);
+    }
+
+    const { data, error } = await getDb()
+      .from('admin_audit_log')
+      .select('audit_id, actor_user_id, action, target_type, target_id, metadata, created_at')
+      .order('created_at', { ascending: false })
+      .order('audit_id', { ascending: false })
+      .range((page - 1) * limit, page * limit);
+    if (error) throw new ApiError(500, `Failed to load admin activity: ${error.message}`);
+
+    const activities = data.slice(0, limit);
+    const actorIds = [...new Set(activities.map((item) => item.actor_user_id).filter(Boolean))];
+    let actorsById = new Map();
+    if (actorIds.length) {
+      const { data: actors, error: actorsError } = await getDb()
+        .from('user_account')
+        .select('user_id, name, email')
+        .in('user_id', actorIds);
+      if (actorsError) {
+        throw new ApiError(500, `Failed to load admin activity actors: ${actorsError.message}`);
+      }
+      actorsById = new Map(actors.map((actor) => [actor.user_id, actor]));
+    }
+
+    res.json({
+      activities: activities.map((item) => ({
+        ...item,
+        actor: actorsById.get(item.actor_user_id) || null,
+      })),
+      page,
+      limit,
+      hasMore: data.length > limit,
+    });
+  })
+);
 
 router.get(
   '/users',
@@ -65,6 +183,12 @@ router.post(
       .select(ADMIN_USER_COLUMNS)
       .single();
     if (error) throw new ApiError(500, `Failed to create user: ${error.message}`);
+    await writeAuditLog(getDb(), req, {
+      action: 'user.created',
+      targetType: 'user',
+      targetId: user.user_id,
+      metadata: { role: user.role, status: user.status },
+    });
     res.status(201).json({ user });
   })
 );
@@ -101,6 +225,12 @@ router.patch(
     if (error) {
       throw new ApiError(error.code === 'PGRST116' ? 404 : 500, `Failed to update user: ${error.message}`);
     }
+    await writeAuditLog(getDb(), req, {
+      action: 'user.updated',
+      targetType: 'user',
+      targetId: user.user_id,
+      metadata: { fields: Object.keys(updates) },
+    });
     res.json({ user });
   })
 );
@@ -134,6 +264,11 @@ router.delete(
           : `Failed to delete user: ${error.message}`
       );
     }
+    await writeAuditLog(db, req, {
+      action: 'user.deleted',
+      targetType: 'user',
+      targetId: user.user_id,
+    });
     res.json({ deleted: true, user });
   })
 );
@@ -157,6 +292,12 @@ router.post(
     }
     if (response.status === 409) throw new ApiError(409, 'A collection run is already in progress.');
     if (!response.ok) throw new ApiError(502, 'The trend engine refused the refresh request.');
+    await writeAuditLog(getDb(), _req, {
+      action: 'trend.refresh_started',
+      targetType: 'trend_collection',
+      targetId: null,
+      metadata: { status: 'started' },
+    });
     res.status(202).json({ started: true });
   })
 );

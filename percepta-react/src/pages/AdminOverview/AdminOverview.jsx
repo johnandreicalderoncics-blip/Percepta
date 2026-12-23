@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { useApiQuery } from '../../hooks/useApiQuery';
 import { fetchTrendRunStatus, toFriendlyError } from '../../lib/api';
+import AdminOperations from '../../components/AdminOperations';
 
 const formatDate = (value) =>
   value
@@ -262,6 +263,10 @@ const AdminOverview = ({ mode = 'overview' }) => {
           <div className="stat-change neutral">New accounts waiting for review</div>
         </div>
         </div>
+      )}
+
+      {showOverview && (
+        <AdminOperations />
       )}
 
       {showOverview && (
