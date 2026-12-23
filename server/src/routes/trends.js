@@ -17,11 +17,6 @@ export const trendStatus = (tgr) => {
 };
 
 export const formatTrendPlatforms = (catalog, snapshots, rows) => {
-  const platformByRunId = new Map(
-    snapshots
-      .filter(({ run }) => run)
-      .map(({ platformId, run }) => [run.run_id, platformId])
-  );
   const platforms = catalog
     .filter((platform) => SUPPORTED_PLATFORMS.has(platform.name.toLowerCase()))
     .map((platform) => {
@@ -35,9 +30,11 @@ export const formatTrendPlatforms = (catalog, snapshots, rows) => {
     });
   const platformById = new Map(platforms.map((platform) => [platform.id, platform]));
 
+  // Pool rows carry their own platform and their own run: a row can come from
+  // an earlier collection than the one in the page header, so it cannot be
+  // attributed to a platform through its run_id.
   for (const row of rows) {
-    const platformId = platformByRunId.get(row.run_id);
-    const platform = platformById.get(platformId);
+    const platform = platformById.get(row.platform_id);
     const category = (row.category?.name ?? row.category_name)?.toLowerCase();
     if (
       !platform ||
@@ -52,6 +49,11 @@ export const formatTrendPlatforms = (catalog, snapshots, rows) => {
       count: row.count,
       tgr: row.tgr,
       status: trendStatus(row.tgr),
+      // Share and the Wilson interval must use the sample this row was counted
+      // in, which for a carried-over trend is not the latest run's.
+      sampleSize: row.sample_size ?? null,
+      lastSeenOn: row.last_seen_on ?? null,
+      isCarriedOver: Boolean(row.is_carried_over),
     });
   }
 
@@ -95,14 +97,16 @@ router.get(
       return { platformId: platform.platform_id, run: runs[0] || null };
     }));
 
-    const runIds = snapshots.map(({ run }) => run?.run_id).filter(Boolean);
+    const platformIds = supported.map(({ platform_id: id }) => id);
     let rows = [];
-    if (runIds.length > 0) {
+    if (platformIds.length > 0) {
       const { data, error } = await db
-        .from('active_trend')
-        .select('history_id, run_id, value, count, tgr, rank, category_name')
-        .in('run_id', runIds)
-        .not('rank', 'is', null)
+        .from('active_trend_pool')
+        .select(
+          'history_id, run_id, platform_id, value, count, tgr, rank, run_rank, '
+            + 'category_name, sample_size, last_seen_on, is_carried_over'
+        )
+        .in('platform_id', platformIds)
         .order('rank', { ascending: true });
       if (error) throw new ApiError(500, `Failed to load trend history: ${error.message}`);
       rows = data;

@@ -13,6 +13,13 @@ const splitMusicTrendValue = (value) => {
       };
 };
 
+// A pooled trend may have been counted in an earlier run than the one in the
+// page header, so its share uses its own sample and its date is spelled out.
+const formatDay = (iso) =>
+  iso
+    ? new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+    : '';
+
 const TrendSection = ({ title, description, trends, sampleSize, showMusicArtist = false }) => (
   <section className="trends-section">
     <h2 className="section-title">{title}</h2>
@@ -37,9 +44,14 @@ const TrendSection = ({ title, description, trends, sampleSize, showMusicArtist 
                 )}
                 <span className="trend-meta">
                   {trend.status === 'New' || trend.tgr == null
-                    ? 'New this run'
+                    ? (trend.isCarriedOver ? 'New' : 'New this run')
                     : `${trend.status} · TGR ${trend.tgr > 0 ? '+' : ''}${Number(trend.tgr).toFixed(1)}%`}
-                  <span className="trend-count">{trend.count} of {sampleSize} sampled posts</span>
+                  {trend.isCarriedOver && trend.lastSeenOn
+                    ? ` · last seen ${formatDay(trend.lastSeenOn)}`
+                    : ''}
+                  <span className="trend-count">
+                    {trend.count} of {trend.sampleSize ?? sampleSize} sampled posts
+                  </span>
                 </span>
               </div>
             </li>
@@ -51,7 +63,8 @@ const TrendSection = ({ title, description, trends, sampleSize, showMusicArtist 
     )}
     {trends.length > 0 && trends.length < 10 && (
       <p className="form-hint">
-        Showing {trends.length} of up to 10. No other item met this sample&apos;s occurrence threshold.
+        Showing {trends.length} of up to 10. No other item from the last three collections met the
+        occurrence threshold.
       </p>
     )}
   </section>
@@ -118,20 +131,20 @@ const Trends = () => {
           <div className="trends-container">
           <TrendSection
             title="Music Trends"
-            description="Audio tracks and sounds in the latest sample"
+            description="Audio tracks and sounds active across the latest collections"
             trends={selectedPlatform.audio}
             sampleSize={selectedPlatform.run?.sample_size ?? '?'}
             showMusicArtist
           />
           <TrendSection
             title="Hashtag Trends"
-            description="Hashtags in the latest sample"
+            description="Hashtags active across the latest collections"
             trends={selectedPlatform.hashtag}
             sampleSize={selectedPlatform.run?.sample_size ?? '?'}
           />
           <TrendSection
             title="Keyword Trends"
-            description="Caption keywords in the latest sample"
+            description="Caption keywords active across the latest collections"
             trends={selectedPlatform.keyword}
             sampleSize={selectedPlatform.run?.sample_size ?? '?'}
           />

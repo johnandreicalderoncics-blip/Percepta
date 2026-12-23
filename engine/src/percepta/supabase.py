@@ -162,18 +162,21 @@ class SupabaseRepository:
         return previous
 
     async def active_trends(self, platform: Platform) -> tuple[ActiveTrend, ...]:
+        """The active trend pool: the last few successful runs merged and cut to
+        the same ten per category. See 202612110001_active_trend_pool.sql."""
         payload = await self._rpc(
-            "get_active_trend_snapshot",
+            "get_active_trend_pool",
             {"p_platform": platform.value},
         )
         if not isinstance(payload, list):
-            raise SupabaseError("get_active_trend_snapshot must return a JSON array")
+            raise SupabaseError("get_active_trend_pool must return a JSON array")
         trends: list[ActiveTrend] = []
         for row in payload:
             if not isinstance(row, Mapping):
                 raise SupabaseError("Active trend response has a malformed row")
             try:
                 growth = row["growth_rate_percent"]
+                last_seen = row.get("last_seen_on") or row["collected_on"]
                 trends.append(
                     ActiveTrend(
                         platform=Platform(row["platform"]),
@@ -186,6 +189,8 @@ class SupabaseRepository:
                         ),
                         is_new=bool(row["is_new"]),
                         collected_on=date.fromisoformat(row["collected_on"]),
+                        last_seen_on=date.fromisoformat(str(last_seen)),
+                        is_carried_over=bool(row.get("is_carried_over", False)),
                     )
                 )
             except (KeyError, TypeError, ValueError) as exc:
@@ -197,22 +202,22 @@ class SupabaseRepository:
     async def active_trend_candidates(self, platform: Platform) -> list["TrendCandidate"]:
         from percepta.recommendations import TrendCandidate
 
-        run_id = await self.latest_successful_run_id(platform)
-        if not run_id:
+        platform_id = await self.platform_id(platform)
+        if not platform_id:
             return []
+        # Pool rows span several runs, so they cannot be filtered by run_id.
         response = await self._request(
             "GET",
-            "/active_trend",
+            "/active_trend_pool",
             params={
-                "run_id": f"eq.{run_id}",
-                "rank": "not.is.null",
-                "select": "history_id,category_name,value,tgr,rank",
+                "platform_id": f"eq.{platform_id}",
+                "select": "history_id,category_name,value,tgr,rank,last_seen_on,is_carried_over",
                 "order": "rank.asc",
             },
         )
         rows = response.json()
         if not isinstance(rows, list):
-            raise SupabaseError("active_trend must return a JSON array")
+            raise SupabaseError("active_trend_pool must return a JSON array")
         return [
             TrendCandidate(
                 history_id=str(row["history_id"]),
@@ -220,6 +225,12 @@ class SupabaseRepository:
                 value=str(row["value"]),
                 tgr=None if row.get("tgr") is None else float(row["tgr"]),
                 rank=row.get("rank"),
+                last_seen_on=(
+                    date.fromisoformat(str(row["last_seen_on"]))
+                    if row.get("last_seen_on")
+                    else None
+                ),
+                is_carried_over=bool(row.get("is_carried_over", False)),
             )
             for row in rows
             if row.get("history_id") and row.get("category_name") and row.get("value") is not None
@@ -240,7 +251,7 @@ class SupabaseRepository:
             return False
         return bool(runs) and runs[0].get("status") in {"failed", "incomplete"}
 
-    async def latest_successful_run_id(self, platform: Platform) -> str | None:
+    async def platform_id(self, platform: Platform) -> str | None:
         platform_names = {
             Platform.TIKTOK: "TikTok",
             Platform.INSTAGRAM_REELS: "Instagram Reels",
@@ -263,7 +274,12 @@ class SupabaseRepository:
         ]
         if not matches:
             return None
-        platform_id = matches[0]
+        return str(matches[0])
+
+    async def latest_successful_run_id(self, platform: Platform) -> str | None:
+        platform_id = await self.platform_id(platform)
+        if not platform_id:
+            return None
         run_response = await self._request(
             "GET",
             "/collection_run",
@@ -303,11 +319,13 @@ class SupabaseRepository:
         if not isinstance(video_elements, list) or not video_elements:
             return 0
 
+        platform_id = await self.platform_id(platform)
+        # Pool rows span several runs, so they cannot be filtered by run_id.
         at_response = await self._request(
             "GET",
-            "/active_trend",
+            "/active_trend_pool",
             params={
-                "run_id": f"eq.{run_id}",
+                "platform_id": f"eq.{platform_id}",
                 "select": "history_id,category_id,value",
             },
         )

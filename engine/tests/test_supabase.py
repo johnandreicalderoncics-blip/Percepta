@@ -41,7 +41,7 @@ async def test_repository_uses_existing_schema_rpc_and_additive_staging():
                     }
                 ],
             )
-        if request.url.path.endswith("/rpc/get_active_trend_snapshot"):
+        if request.url.path.endswith("/rpc/get_active_trend_pool"):
             return httpx.Response(
                 200,
                 json=[
@@ -54,7 +54,23 @@ async def test_repository_uses_existing_schema_rpc_and_additive_staging():
                         "growth_rate_percent": 25,
                         "is_new": False,
                         "collected_on": "2026-10-19",
-                    }
+                        "last_seen_on": "2026-10-19",
+                        "is_carried_over": False,
+                        "rank": 1,
+                    },
+                    {
+                        "platform": "tiktok",
+                        "category": "hashtag",
+                        "value": "brunch",
+                        "frequency": 8,
+                        "relative_frequency": 8,
+                        "growth_rate_percent": -4,
+                        "is_new": False,
+                        "collected_on": "2026-10-17",
+                        "last_seen_on": "2026-10-17",
+                        "is_carried_over": True,
+                        "rank": 2,
+                    },
                 ],
             )
         if request.url.path.endswith("/rpc/publish_daily_snapshot"):
@@ -109,6 +125,21 @@ async def test_repository_uses_existing_schema_rpc_and_additive_staging():
             growth_rate_percent=25,
             is_new=False,
             collected_on=date(2026, 10, 19),
+            last_seen_on=date(2026, 10, 19),
+            is_carried_over=False,
+        ),
+        # Carried over from an earlier run in the pool window.
+        ActiveTrend(
+            platform=Platform.TIKTOK,
+            category=ElementCategory.HASHTAG,
+            value="brunch",
+            frequency=8,
+            relative_frequency=8,
+            growth_rate_percent=-4,
+            is_new=False,
+            collected_on=date(2026, 10, 17),
+            last_seen_on=date(2026, 10, 17),
+            is_carried_over=True,
         ),
     )
 
@@ -390,3 +421,99 @@ def test_fit_score_migration_normalizes_persisted_breakdown():
     assert "insert into public.trend_engine_fit_score_categories" in migration
     assert "drop column category_breakdown" in migration
     assert "drop table" not in migration.lower()
+
+
+@pytest.mark.asyncio
+async def test_active_trend_candidates_read_the_pool_across_runs():
+    # Pool rows legitimately come from several runs, so filtering them by the
+    # latest run_id would silently drop every carried-over candidate.
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if request.url.path.endswith("/platform"):
+            return httpx.Response(
+                200, json=[{"platform_id": "tt-id", "name": "TikTok"}]
+            )
+        if request.url.path.endswith("/active_trend_pool"):
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "history_id": "h1",
+                        "category_name": "hashtag",
+                        "value": "food",
+                        "tgr": 25.0,
+                        "rank": 1,
+                        "last_seen_on": "2026-10-19",
+                        "is_carried_over": False,
+                    },
+                    {
+                        "history_id": "h2",
+                        "category_name": "hashtag",
+                        "value": "brunch",
+                        "tgr": None,
+                        "rank": 2,
+                        "last_seen_on": "2026-10-17",
+                        "is_carried_over": True,
+                    },
+                ],
+            )
+        return httpx.Response(200, json=[])
+
+    client = httpx.AsyncClient(
+        base_url="https://project.supabase.co/rest/v1",
+        transport=httpx.MockTransport(handler),
+    )
+    repository = SupabaseRepository(repo_settings(), http_client=client)
+    candidates = await repository.active_trend_candidates(Platform.TIKTOK)
+
+    pool_request = next(
+        request
+        for request in requests
+        if request.url.path.endswith("/active_trend_pool")
+    )
+    assert pool_request.url.params["platform_id"] == "eq.tt-id"
+    assert "run_id" not in pool_request.url.params
+    assert pool_request.url.params["order"] == "rank.asc"
+    assert [candidate.value for candidate in candidates] == ["food", "brunch"]
+    assert candidates[0].is_carried_over is False
+    assert candidates[1].is_carried_over is True
+    assert candidates[1].last_seen_on == date(2026, 10, 17)
+
+
+def test_active_trend_pool_migration_adds_a_read_model_only():
+    migration = (
+        Path(__file__)
+        .parents[1]
+        .joinpath(
+            "supabase",
+            "migrations",
+            "202612110001_active_trend_pool.sql",
+        )
+        .read_text()
+    )
+
+    assert "create or replace view public.active_trend_pool" in migration
+    assert "create or replace function public.get_active_trend_pool" in migration
+    # The window: the last three successful runs per platform.
+    assert "where run_recency <= 3" in migration
+    # Today's rows sort ahead of every carry-over, so the cap can only be filled
+    # with carry-overs in slots the current run left empty.
+    assert "order by run_recency asc, rank asc" in migration
+    assert "where pooled.pool_rank <= 10" in migration
+    # Each row keeps its own run's sample size, so a share is never computed
+    # against a different run's denominator.
+    assert "nullif(pool.sample_size, 0)" in migration
+    # Read model only: the publish path and the existing view are untouched.
+    statements = "\n".join(
+        line
+        for line in migration.lower().splitlines()
+        if not line.lstrip().startswith("--")
+    )
+    assert "publish_daily_snapshot" not in statements
+    assert "refresh_daily_trend_snapshot" not in statements
+    assert "create or replace view public.active_trend as" not in statements
+    for write in ("insert into", "update public.", "delete from", "drop "):
+        assert write not in statements
+    assert "grant select on public.active_trend_pool to service_role" in migration

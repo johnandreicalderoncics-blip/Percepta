@@ -23,6 +23,32 @@
 ### Deployment
 - `scrapper/` renamed to `engine/`; Dockerfile and `railway.json` per service; `DEPLOYMENT.md`.
 
+### Active trend pool
+
+- Active trends are now a rolling pool over the last three successful collections
+  per platform instead of the latest one only
+  (`engine/supabase/migrations/202612110001_active_trend_pool.sql`). The latest
+  run still takes the top slots; a slot it leaves empty is filled by the most
+  recent earlier run that ranked an item there. The cap stays at 10 per category
+  and platform, so a category that fills all ten is unchanged by this.
+- It is a read model over rows that already existed in `trend_history`. The daily
+  publish, `rank_active_trends`, the per-run `rank` and the publish RPC's
+  validation are untouched, and `active_trend` still shows what a single run
+  published. The window is a constant in the migration, not an env var, because
+  the Express route reads the view directly without going through the engine.
+- A carried-over trend keeps the trajectory and TGR of the run where it last
+  ranked and is labelled with that date: "carried" in the admin Trend database,
+  "last seen <date>" in the Trend Monitor, "as of <date>" in recommendation
+  reasons and in the prompt given to Grok. It counts as a full match in PFS; a
+  weighted carry-over would break `matched / unique elements × 100`.
+- Share and the Wilson "Ranking uncertain" interval now divide by the sample size
+  of the run each row was counted in, not the latest run's, which matters when a
+  collection sampled fewer than 100 posts.
+- Chapter 3 needs a line defining the active trend set as the pooled last three
+  successful collections. PFS denominators do not move, but the matched count can
+  rise on days when a category was short, so scores are not strictly comparable
+  with ones computed before this change; past scores are not recomputed.
+
 ### Active trend ranking
 
 - TGR now orders the top 10 instead of gating entry. Eligible items that are no
