@@ -9,9 +9,8 @@
 # Worker-to-box leg would have to be plain HTTP, and that leg carries session
 # cookies, OTP codes and video uploads across the public internet.
 #
-# The hostname is a free DuckDNS subdomain; Caddy obtains and renews a real
-# Let's Encrypt certificate for it automatically. Replace PERCEPTA_HOSTNAME
-# below, or set it in deploy/.env as CADDY_HOSTNAME and EMAIL.
+# Caddy obtains and renews a Let's Encrypt certificate for the API hostname
+# automatically. Set it in deploy/.env as CADDY_HOSTNAME.
 
 # No global options block. An `email {$ACME_EMAIL}` directive here fails to
 # parse when the variable is empty — Caddy sees `email` with no argument and

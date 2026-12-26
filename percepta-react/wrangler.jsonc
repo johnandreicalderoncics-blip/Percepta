@@ -18,6 +18,6 @@
     // network. Not a secret. Baked in at deploy time: edit, then
     // `npx wrangler deploy`. Railway (https://percepta-production-8fea.up.railway.app)
     // stays deployed as a rollback target; switch this line back to use it.
-    "API_ORIGIN": "https://percepta-api.duckdns.org"
+    "API_ORIGIN": "https://api.percepta.fun"
   }
 }

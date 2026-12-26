@@ -50,4 +50,4 @@ say "status"
 ssh_box "cd $REMOTE/deploy && docker compose ps"
 
 say "health"
-ssh_box "curl -sk https://localhost/api/health || echo 'no answer from caddy — is the stack up?'"
+ssh_box "curl -fsSk --resolve api.percepta.fun:443:127.0.0.1 https://api.percepta.fun/api/health || echo 'API health check failed — inspect the express and caddy logs.'"

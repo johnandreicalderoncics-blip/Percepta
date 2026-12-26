@@ -41,7 +41,7 @@ them. Several are not idempotent. Use the SQL Editor.
 ## 2. The VPS
 
 An OVHcloud VPS-1 in Sydney, `139.99.239.139`, reachable as
-`percepta-api.duckdns.org`. Key-only SSH:
+`api.percepta.fun`. Key-only SSH:
 
 ```bash
 ssh -i "$USERPROFILE/.ssh/percepta_vps" ubuntu@139.99.239.139
@@ -95,11 +95,13 @@ upload limit.
 
 The public frontend domain is `blingify.percepta.fun`. Add it as a Custom
 Domain for the `percepta` Worker in Cloudflare Workers & Pages, and make sure
-the domain's DNS is managed by Cloudflare. The API remains on
-`percepta-api.duckdns.org`; do not set `API_ORIGIN` to the frontend domain.
-On the VPS, set `ALLOWED_ORIGIN=https://blingify.percepta.fun` in `deploy/.env`
-and restart the stack so Express accepts authenticated POST requests from the
-new site origin.
+the domain's DNS is managed by Cloudflare. The API hostname is
+`api.percepta.fun`, a DNS-only A record pointing to the VPS. Set
+`CADDY_HOSTNAME=api.percepta.fun` and
+`ALLOWED_ORIGIN=https://blingify.percepta.fun` in `deploy/.env`. Do not set
+`API_ORIGIN` to the frontend domain; it should be `https://api.percepta.fun`.
+Restart Caddy after changing its hostname, and redeploy the Worker after
+changing `API_ORIGIN`.
 
 To confirm which backend is live, call `/api/health` through the site and
 compare `uptimeSeconds` with the VPS directly. Railway

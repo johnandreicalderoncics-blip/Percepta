@@ -26,6 +26,7 @@ const AdminOverview = ({ mode = 'overview' }) => {
   const [editUserData, setEditUserData] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [statusFilter, setStatusFilter] = useState('all');
+  const [userSearch, setUserSearch] = useState('');
   const [statusActionUserId, setStatusActionUserId] = useState(null);
 
   const addDialogRef = useRef(null);
@@ -61,8 +62,12 @@ const AdminOverview = ({ mode = 'overview' }) => {
   const trendsQuery = useApiQuery(fetchTrendRunStatus, []);
 
   const users = usersQuery.data || [];
+  const normalizedSearch = userSearch.trim().toLocaleLowerCase();
   const filteredUsers = users
     .filter((account) => statusFilter === 'all' || account.status === statusFilter)
+    .filter((account) =>
+      `${account.full_name} ${account.email}`.toLocaleLowerCase().includes(normalizedSearch)
+    )
     .sort((a, b) => {
       if (a.status === 'pending' && b.status !== 'pending') return -1;
       if (a.status !== 'pending' && b.status === 'pending') return 1;
@@ -294,7 +299,7 @@ const AdminOverview = ({ mode = 'overview' }) => {
         {showUsers && (
           <section className="admin-section">
           <h2 className="section-title">User Management</h2>
-          <div className="user-actions">
+          <div className="user-management-toolbar">
             <button
               onClick={() => {
                 setMutationError(null);
@@ -304,6 +309,14 @@ const AdminOverview = ({ mode = 'overview' }) => {
             >
               Add New User
             </button>
+            <input
+              type="search"
+              className="search-input user-search"
+              aria-label="Search users by name or email"
+              placeholder="Search users..."
+              value={userSearch}
+              onChange={(event) => setUserSearch(event.target.value)}
+            />
           </div>
           <div className="status-filters" aria-label="Filter users by status">
             {['all', 'pending', 'active', 'disabled', 'rejected'].map((filter) => (
@@ -312,10 +325,11 @@ const AdminOverview = ({ mode = 'overview' }) => {
                 type="button"
                 className={`pill${statusFilter === filter ? ' good' : ''}`}
                 aria-pressed={statusFilter === filter}
-                style={{ cursor: 'pointer' }}
                 onClick={() => setStatusFilter(filter)}
               >
-                {filter.charAt(0).toUpperCase() + filter.slice(1)}
+                {filter.charAt(0).toUpperCase() + filter.slice(1)} ({filter === 'all'
+                  ? users.length
+                  : users.filter((account) => account.status === filter).length})
               </button>
             ))}
           </div>
@@ -417,7 +431,9 @@ const AdminOverview = ({ mode = 'overview' }) => {
                 ) : (
                   <tr>
                     <td colSpan="6" className="no-users">
-                      No user accounts found.
+                      {normalizedSearch
+                        ? 'No users match your search.'
+                        : 'No user accounts found.'}
                     </td>
                   </tr>
                 )}
