@@ -22,6 +22,14 @@ GitHub Actions, daily 23:00 PHT ──► trend collection ──► Apify ─�
 
 Nothing runs on a team member's PC. The site works with every laptop switched off.
 
+## Session inactivity
+
+After five minutes without pointer, keyboard, touch, or wheel activity, the
+frontend calls `/api/auth/logout`, clears the in-memory session, and returns to
+the login page. Activity is synchronized between open tabs where
+`BroadcastChannel` is supported. This signs the user out; it does not clear the
+browser's general HTTP cache.
+
 ## 1. Supabase
 
 Run the SQL files in `engine/supabase/migrations/` in filename order, then

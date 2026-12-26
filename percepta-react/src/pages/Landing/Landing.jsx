@@ -5,7 +5,7 @@ import AuthAside from '../../components/AuthAside';
 
 const Landing = () => {
   const navigate = useNavigate();
-  const { signIn } = useAuth();
+  const { signIn, idleLogoutNotice } = useAuth();
   const [form, setForm] = useState({ email: '', password: '' });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -34,6 +34,7 @@ const Landing = () => {
               <h2 className="auth-title">Log in</h2>
               <p className="auth-subtitle">Use the email and password for your Percepta account.</p>
             </div>
+            {idleLogoutNotice && <div className="status-banner" role="status">{idleLogoutNotice}</div>}
             {error && <div className="form-error" role="alert">{error}</div>}
             <form onSubmit={handleSubmit} className="auth-form">
               <div className="form-group">

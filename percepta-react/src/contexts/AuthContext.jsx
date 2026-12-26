@@ -1,6 +1,8 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 
 const AuthContext = createContext({});
+const INACTIVITY_TIMEOUT_MS = 5 * 60 * 1000;
+const ACTIVITY_CHANNEL_NAME = 'percepta-session-activity';
 
 export const useAuth = () => {
   const context = useContext(AuthContext);
@@ -32,6 +34,7 @@ export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [idleLogoutNotice, setIdleLogoutNotice] = useState('');
 
   useEffect(() => {
 
@@ -65,6 +68,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   const signIn = async (email, password) => {
+    setIdleLogoutNotice('');
     setLoading(true);
     try {
       const data = await authFetch('/login', { body: { email, password } });
@@ -78,20 +82,89 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  const signOut = async () => {
+  const signOut = useCallback(async ({ reason } = {}) => {
     setLoading(true);
+    if (reason !== 'idle') setIdleLogoutNotice('');
     try {
       await authFetch('/logout');
       setUser(null);
       setSession(null);
+      if (reason === 'idle') {
+        setIdleLogoutNotice('You were signed out after 5 minutes of inactivity.');
+      }
       return { data: { ok: true }, error: null };
     } catch (error) {
       console.error('Error signing out:', error);
+      if (reason === 'idle') {
+        setUser(null);
+        setSession(null);
+        setIdleLogoutNotice(
+          'Your session timed out after inactivity, but the server could not confirm sign-out. Please refresh if you still appear signed in.'
+        );
+      }
       return { data: null, error: error.message };
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    if (!user) return undefined;
+
+    let lastActivityAt = Date.now();
+    let lastBroadcastAt = 0;
+    let timeoutId;
+    const activityChannel = typeof BroadcastChannel === 'undefined'
+      ? null
+      : new BroadcastChannel(ACTIVITY_CHANNEL_NAME);
+
+    const scheduleLogout = () => {
+      window.clearTimeout(timeoutId);
+      const remaining = INACTIVITY_TIMEOUT_MS - (Date.now() - lastActivityAt);
+      timeoutId = window.setTimeout(() => {
+        if (Date.now() - lastActivityAt >= INACTIVITY_TIMEOUT_MS) {
+          void signOut({ reason: 'idle' });
+        } else {
+          scheduleLogout();
+        }
+      }, Math.max(0, remaining));
+    };
+
+    const recordActivity = () => {
+      lastActivityAt = Date.now();
+      scheduleLogout();
+
+      if (activityChannel && lastActivityAt - lastBroadcastAt >= 1000) {
+        activityChannel.postMessage(lastActivityAt);
+        lastBroadcastAt = lastActivityAt;
+      }
+    };
+
+    const syncActivity = (event) => {
+      if (Number.isFinite(event.data) && event.data > lastActivityAt) {
+        lastActivityAt = event.data;
+        scheduleLogout();
+      }
+    };
+
+    const activityEvents = ['pointerdown', 'pointermove', 'keydown', 'touchstart', 'wheel'];
+    activityEvents.forEach((eventName) => {
+      window.addEventListener(eventName, recordActivity, { passive: true });
+    });
+    if (activityChannel) activityChannel.addEventListener('message', syncActivity);
+    scheduleLogout();
+
+    return () => {
+      window.clearTimeout(timeoutId);
+      activityEvents.forEach((eventName) => {
+        window.removeEventListener(eventName, recordActivity);
+      });
+      if (activityChannel) {
+        activityChannel.removeEventListener('message', syncActivity);
+        activityChannel.close();
+      }
+    };
+  }, [user, signOut]);
 
   const resetPassword = async (email) => {
     setLoading(true);
@@ -133,6 +206,7 @@ export const AuthProvider = ({ children }) => {
     user,
     session,
     loading,
+    idleLogoutNotice,
     signUp,
     signIn,
     signOut,
