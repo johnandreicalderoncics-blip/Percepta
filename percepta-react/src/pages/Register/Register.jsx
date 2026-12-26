@@ -60,7 +60,13 @@ const Register = () => {
       } else {
 
         navigate('/verify', {
-          state: { email: formData.email, devCode: authData?.devCode || null }
+          state: {
+            email: authData?.email || formData.email,
+            devCode: authData?.devCode || null,
+            codeExpiresAt: authData?.codeExpiresAt,
+            resendAvailableAt: authData?.resendAvailableAt,
+            registrationExpiresAt: authData?.registrationExpiresAt,
+          }
         });
       }
     } catch (err) {

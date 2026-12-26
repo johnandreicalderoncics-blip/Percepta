@@ -1,6 +1,25 @@
-import { useState } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
+
+const remainingSeconds = (expiresAt, now) => {
+  if (!expiresAt) return null;
+  const remaining = Date.parse(expiresAt) - now;
+  return Number.isFinite(remaining) ? Math.max(0, Math.ceil(remaining / 1000)) : null;
+};
+
+const formatCountdown = (seconds) => {
+  const minutes = Math.floor(seconds / 60);
+  const remainder = seconds % 60;
+  return `${String(minutes).padStart(2, '0')}:${String(remainder).padStart(2, '0')}`;
+};
+
+const formatWindow = (seconds) => {
+  if (seconds <= 0) return 'expired';
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  return hours ? `${hours}h ${minutes}m` : `${minutes}m ${seconds % 60}s`;
+};
 
 const Verify = () => {
   const navigate = useNavigate();
@@ -9,12 +28,25 @@ const Verify = () => {
   const email = location.state?.email || '';
   const devCode = location.state?.devCode || null;
 
+  const [now, setNow] = useState(Date.now);
+  const [codeExpiresAt, setCodeExpiresAt] = useState(location.state?.codeExpiresAt || null);
+  const [resendAvailableAt, setResendAvailableAt] = useState(location.state?.resendAvailableAt || null);
+  const [registrationExpiresAt, setRegistrationExpiresAt] = useState(location.state?.registrationExpiresAt || null);
   const [otp, setOtp] = useState(['', '', '', '', '', '']);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
   const [notice, setNotice] = useState('');
   const [shownCode, setShownCode] = useState(devCode);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const codeSecondsLeft = remainingSeconds(codeExpiresAt, now);
+  const resendSecondsLeft = remainingSeconds(resendAvailableAt, now);
+  const registrationSecondsLeft = remainingSeconds(registrationExpiresAt, now);
 
   const handleChange = (index, value) => {
     if (value.length > 1) return;
@@ -55,7 +87,7 @@ const Verify = () => {
       } else {
         navigate(data?.user?.role === 'admin' ? '/admin/overview' : '/dashboard');
       }
-    } catch (err) {
+    } catch {
       setError('An unexpected error occurred. Please try again.');
     } finally {
       setLoading(false);
@@ -63,6 +95,15 @@ const Verify = () => {
   };
 
   const handleResend = async () => {
+    if (
+      resending ||
+      !email ||
+      (resendSecondsLeft !== null && resendSecondsLeft > 0) ||
+      registrationSecondsLeft === 0
+    ) {
+      return;
+    }
+
     setResending(true);
     setError('');
     setNotice('');
@@ -74,9 +115,18 @@ const Verify = () => {
         body: JSON.stringify({ email }),
       });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.error || 'Could not send a new code.');
+      if (!response.ok) {
+        if (data.details?.resendAvailableAt) {
+          setResendAvailableAt(data.details.resendAvailableAt);
+        }
+        throw new Error(data.error || 'Could not send a new code.');
+      }
       if (data.devCode) setShownCode(data.devCode);
-      setNotice('A new code is on its way. It expires in 10 minutes.');
+      if (data.codeExpiresAt) setCodeExpiresAt(data.codeExpiresAt);
+      if (data.resendAvailableAt) setResendAvailableAt(data.resendAvailableAt);
+      if (data.registrationExpiresAt) setRegistrationExpiresAt(data.registrationExpiresAt);
+      setOtp(['', '', '', '', '', '']);
+      setNotice('A new verification code was sent. The previous code no longer works.');
     } catch (err) {
       setError(err.message);
     } finally {
@@ -110,6 +160,31 @@ const Verify = () => {
             </div>
           )}
 
+          <div className="verify-timers" aria-live="off">
+            {codeSecondsLeft !== null && (
+              <p>
+                Code expires in
+                <strong role="timer">
+                  {codeSecondsLeft > 0 ? formatCountdown(codeSecondsLeft) : 'Expired'}
+                </strong>
+              </p>
+            )}
+            {resendSecondsLeft !== null && (
+              <p>
+                {resendSecondsLeft > 0 ? 'Resend available in' : 'You can resend now'}
+                {resendSecondsLeft > 0 && (
+                  <strong role="timer">{formatCountdown(resendSecondsLeft)}</strong>
+                )}
+              </p>
+            )}
+            {registrationSecondsLeft !== null && (
+              <p>
+                Signup window
+                <strong role="timer">{formatWindow(registrationSecondsLeft)}</strong>
+              </p>
+            )}
+          </div>
+
           <form onSubmit={handleSubmit} className="verify-form">
             <div className="otp-inputs">
               {otp.map((digit, index) => (
@@ -127,16 +202,39 @@ const Verify = () => {
               ))}
             </div>
 
-            <button type="submit" className="btn-verify btn-block" disabled={loading}>
+            <button
+              type="submit"
+              className="btn-verify btn-block"
+              disabled={loading || codeSecondsLeft === 0 || registrationSecondsLeft === 0}
+            >
               {loading ? 'Verifying…' : 'Verify and continue'}
             </button>
           </form>
 
           <p className="resend-text">
-            Didn't receive the code? <button type="button" className="link" onClick={handleResend} disabled={resending || !email}>
-              {resending ? 'Sending…' : 'Send a new code'}
+            Didn't receive the code? <button
+              type="button"
+              className="link"
+              onClick={handleResend}
+              disabled={
+                resending ||
+                !email ||
+                (resendSecondsLeft !== null && resendSecondsLeft > 0) ||
+                registrationSecondsLeft === 0
+              }
+            >
+              {resending
+                ? 'Sending…'
+                : registrationSecondsLeft === 0
+                  ? 'Registration expired'
+                  : resendSecondsLeft > 0
+                    ? `Resend in ${formatCountdown(resendSecondsLeft)}`
+                    : 'Send a new code'}
             </button>
           </p>
+          {registrationSecondsLeft === 0 && (
+            <Link to="/register" className="auth-link">Start a new registration</Link>
+          )}
         </div>
       </div>
     </div>

@@ -55,6 +55,7 @@ export const createFakeDb = (tables) => {
       eq: (k, v) => (filters.push((r) => r[k] === v), q),
       is: (k, v) => (filters.push((r) => (r[k] ?? null) === v), q),
       gte: (k, v) => (filters.push((r) => r[k] >= v), q),
+      lt: (k, v) => (filters.push((r) => r[k] < v), q),
       in: (k, values) => (filters.push((r) => values.includes(r[k])), q),
       order: (column, options = {}) => (orderings.push({ column, ascending: options.ascending !== false }), q),
       limit: (count) => ((maxRows = count), (rowRange = null), q),

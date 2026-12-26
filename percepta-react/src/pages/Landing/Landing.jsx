@@ -17,7 +17,6 @@ const Landing = () => {
     const { data, error: signInError } = await signIn(form.email, form.password);
     setLoading(false);
     if (signInError) {
-      if (/pending/i.test(signInError)) return navigate('/approval-pending');
       return setError(signInError);
     }
     navigate(data?.user?.role === 'admin' ? '/admin/overview' : '/dashboard');

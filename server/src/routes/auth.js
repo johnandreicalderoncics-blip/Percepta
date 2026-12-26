@@ -24,6 +24,8 @@ const PUBLIC_USER_COLUMNS = 'user_id, name, email, role, status, consent_at';
 
 const OTP_TTL_MINUTES = 10;
 const OTP_MAX_ATTEMPTS = 5;
+const RESEND_COOLDOWN_SECONDS = 60;
+const PENDING_REGISTRATION_TTL_HOURS = 24;
 
 const issueOtp = async (userId, purpose, email) => {
   const code = generateOtp();
@@ -42,6 +44,107 @@ const issueOtp = async (userId, purpose, email) => {
   return code;
 };
 
+const removePendingRegistration = async (email) => {
+  const { error } = await getDb()
+    .from('pending_registration')
+    .delete()
+    .eq('email', email);
+  if (error) {
+    throw new ApiError(500, `Failed to remove pending registration: ${error.message}`);
+  }
+};
+
+const clearExpiredPendingRegistrations = async () => {
+  const { error } = await getDb()
+    .from('pending_registration')
+    .delete()
+    .lt('expires_at', new Date().toISOString());
+  if (error) {
+    throw new ApiError(500, `Failed to clean up expired registrations: ${error.message}`);
+  }
+};
+
+const enforceResendCooldown = (registration, res) => {
+  const availableAt = registration.resend_available_at;
+  const secondsRemaining = Math.ceil((Date.parse(availableAt) - Date.now()) / 1000);
+  if (!Number.isFinite(secondsRemaining) || secondsRemaining <= 0) return;
+
+  res.set('Retry-After', String(secondsRemaining));
+  throw new ApiError(
+    429,
+    `Please wait ${secondsRemaining} seconds before requesting another code.`,
+    { resendAvailableAt: availableAt }
+  );
+};
+
+const deliverPendingRegistrationOtp = async (email, code, resendAvailableAt) => {
+  const sent = await sendOtpEmail({
+    to: email,
+    code,
+    purpose: 'email_verification',
+    ttlMinutes: OTP_TTL_MINUTES,
+  });
+  const devCode = getConfig().devExposeOtp ? code : null;
+  if (!sent && !devCode) {
+    throw new ApiError(
+      502,
+      'Could not send a verification email. Check the address and try again.',
+      { resendAvailableAt }
+    );
+  }
+  return devCode;
+};
+
+const savePendingRegistration = async ({ name, email, password_hash, res }) => {
+  const db = getDb();
+  const { data: existing, error: lookupError } = await db
+    .from('pending_registration')
+    .select('email, resend_available_at')
+    .eq('email', email)
+    .limit(1);
+  if (lookupError) {
+    throw new ApiError(500, `Registration failed: ${lookupError.message}`);
+  }
+  if (existing?.[0]) enforceResendCooldown(existing[0], res);
+
+  const code = generateOtp();
+  const now = Date.now();
+  const codeExpiresAt = new Date(now + OTP_TTL_MINUTES * 60_000).toISOString();
+  const resendAvailableAt = new Date(now + RESEND_COOLDOWN_SECONDS * 1000).toISOString();
+  const registrationExpiresAt = new Date(
+    now + PENDING_REGISTRATION_TTL_HOURS * 60 * 60_000
+  ).toISOString();
+  const registration = {
+    email,
+    name,
+    password_hash,
+    token_hash: hashToken(code),
+    attempts: 0,
+    token_expires_at: codeExpiresAt,
+    resend_available_at: resendAvailableAt,
+    expires_at: registrationExpiresAt,
+  };
+
+  const writeResult = existing?.length
+    ? await db.from('pending_registration').update(registration).eq('email', email)
+    : await db.from('pending_registration').insert(registration);
+  if (writeResult.error) {
+    throw new ApiError(500, `Registration failed: ${writeResult.error.message}`);
+  }
+
+  let devCode;
+  try {
+    devCode = await deliverPendingRegistrationOtp(email, code, resendAvailableAt);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 502) {
+      await removePendingRegistration(email);
+    }
+    throw error;
+  }
+
+  return { devCode, codeExpiresAt, resendAvailableAt, registrationExpiresAt };
+};
+
 router.post(
   '/register',
   asyncHandler(async (req, res) => {
@@ -53,6 +156,7 @@ router.post(
       throw new ApiError(400, 'Please read and accept the privacy notice to create an account.');
     }
 
+    await clearExpiredPendingRegistrations();
     const { data: existing, error: existingError } = await getDb()
       .from('user_account')
       .select('user_id')
@@ -62,15 +166,8 @@ router.post(
     if (existing?.length) throw new ApiError(409, 'An account with this email already exists.');
 
     const password_hash = await hashPassword(password);
-    const { data: user, error } = await getDb()
-      .from('user_account')
-      .insert({ name, email, password_hash, role: DEFAULT_ROLE, status: 'pending', consent_at: new Date().toISOString() })
-      .select(PUBLIC_USER_COLUMNS)
-      .single();
-    if (error) throw new ApiError(500, `Failed to create account: ${error.message}`);
-
-    const devCode = await issueOtp(user.user_id, 'email_verification', email);
-    res.status(201).json({ user: safeUser(user), ...(getConfig().devExposeOtp ? { devCode } : {}) });
+    const registration = await savePendingRegistration({ name, email, password_hash, res });
+    res.status(201).json({ email, ...registration });
   })
 );
 
@@ -81,6 +178,84 @@ router.post(
     const code = String(req.body?.token ?? '').trim();
     if (!/^\d{6}$/.test(code)) {
       throw new ApiError(400, 'Enter the 6-digit verification code.');
+    }
+
+    const { data: pendingRegistrations, error: pendingError } = await getDb()
+      .from('pending_registration')
+      .select('email, name, password_hash, token_hash, attempts, token_expires_at, expires_at')
+      .eq('email', email)
+      .limit(1);
+    if (pendingError) {
+      throw new ApiError(500, `Verification failed: ${pendingError.message}`);
+    }
+
+    const pendingRegistration = pendingRegistrations?.[0];
+    if (pendingRegistration) {
+      const now = Date.now();
+      if (new Date(pendingRegistration.expires_at).getTime() <= now) {
+        await removePendingRegistration(email);
+        throw new ApiError(400, 'This registration expired. Please register again.');
+      }
+      if (new Date(pendingRegistration.token_expires_at).getTime() <= now) {
+        throw new ApiError(400, 'This code expired. Request a new one.');
+      }
+      if (pendingRegistration.attempts >= OTP_MAX_ATTEMPTS) {
+        throw new ApiError(429, 'Too many attempts. Request a new code.');
+      }
+
+      if (!safeEqual(pendingRegistration.token_hash, hashToken(code))) {
+        const { error: attemptError } = await getDb()
+          .from('pending_registration')
+          .update({ attempts: pendingRegistration.attempts + 1 })
+          .eq('email', email);
+        if (attemptError) {
+          throw new ApiError(500, `Verification failed: ${attemptError.message}`);
+        }
+        throw new ApiError(400, 'Incorrect code.');
+      }
+
+      const { data: existing, error: existingError } = await getDb()
+        .from('user_account')
+        .select('user_id')
+        .eq('email', email)
+        .limit(1);
+      if (existingError) {
+        throw new ApiError(500, `Verification failed: ${existingError.message}`);
+      }
+      if (existing?.length) {
+        await removePendingRegistration(email);
+        throw new ApiError(409, 'An account with this email already exists.');
+      }
+
+      const { data: user, error: createError } = await getDb()
+        .from('user_account')
+        .insert({
+          name: pendingRegistration.name,
+          email,
+          password_hash: pendingRegistration.password_hash,
+          role: DEFAULT_ROLE,
+          status: 'pending',
+          consent_at: new Date().toISOString(),
+        })
+        .select(PUBLIC_USER_COLUMNS)
+        .single();
+      if (createError) {
+        if (createError.code === '23505') {
+          await removePendingRegistration(email);
+          throw new ApiError(409, 'An account with this email already exists.');
+        }
+        throw new ApiError(500, `Failed to create account: ${createError.message}`);
+      }
+
+      try {
+        await removePendingRegistration(email);
+      } catch (error) {
+        throw new ApiError(
+          500,
+          `Account created and awaiting administrator approval, but verification cleanup failed: ${error.message}`
+        );
+      }
+      throw new ApiError(403, statusErrorMessage(user.status));
     }
 
     const { data: users, error: userError } = await getDb()
@@ -214,6 +389,46 @@ router.post(
   '/resend-verification',
   asyncHandler(async (req, res) => {
     const email = validateEmail(req.body?.email);
+    await clearExpiredPendingRegistrations();
+    const { data: pendingRegistrations, error: pendingError } = await getDb()
+      .from('pending_registration')
+      .select('email, expires_at, resend_available_at')
+      .eq('email', email)
+      .limit(1);
+    if (pendingError) {
+      throw new ApiError(500, `Resend failed: ${pendingError.message}`);
+    }
+
+    const pendingRegistration = pendingRegistrations?.[0];
+    if (pendingRegistration) {
+      enforceResendCooldown(pendingRegistration, res);
+      const code = generateOtp();
+      const now = Date.now();
+      const codeExpiresAt = new Date(now + OTP_TTL_MINUTES * 60_000).toISOString();
+      const resendAvailableAt = new Date(now + RESEND_COOLDOWN_SECONDS * 1000).toISOString();
+      const { error: updateError } = await getDb()
+        .from('pending_registration')
+        .update({
+          token_hash: hashToken(code),
+          attempts: 0,
+          token_expires_at: codeExpiresAt,
+          resend_available_at: resendAvailableAt,
+        })
+        .eq('email', email);
+      if (updateError) {
+        throw new ApiError(500, `Resend failed: ${updateError.message}`);
+      }
+
+      const devCode = await deliverPendingRegistrationOtp(email, code, resendAvailableAt);
+      return res.json({
+        message: 'If an account exists for this email, a new code has been sent.',
+        codeExpiresAt,
+        resendAvailableAt,
+        registrationExpiresAt: pendingRegistration.expires_at,
+        ...(devCode ? { devCode } : {}),
+      });
+    }
+
     const { data: users, error } = await getDb()
       .from('user_account')
       .select('user_id')

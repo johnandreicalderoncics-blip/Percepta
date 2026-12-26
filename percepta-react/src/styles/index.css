@@ -225,6 +225,9 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--i
 .auth-subtitle, .verify-subtitle, .reset-subtitle, .auth-info { color: var(--ink-3); font-size: 14.5px; }
 .auth-form, .verify-form, .reset-form { display: grid; gap: 14px; }
 .auth-switch, .form-footer, .resend-text { font-size: 14px; color: var(--ink-3); text-align: center; }
+.verify-timers { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--paper); color: var(--ink-2); font-size: 13px; }
+.verify-timers p { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.verify-timers strong { color: var(--ink); font: 600 12px var(--font-mono); }
 .otp-inputs { display: flex; gap: 8px; justify-content: space-between; }
 .otp-input { text-align: center; font: 600 20px var(--font-mono) !important; padding: 0 !important; height: 52px; }
 .approval-pending-icon { font-size: 28px; }
