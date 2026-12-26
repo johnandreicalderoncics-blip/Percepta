@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 const AuthContext = createContext({});
@@ -33,12 +33,15 @@ const authFetch = async (path, { method = 'POST', body } = {}) => {
 
 export const AuthProvider = ({ children }) => {
   const navigate = useNavigate();
+  const sessionInitStarted = useRef(false);
   const [user, setUser] = useState(null);
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
   const [sessionNotice, setSessionNotice] = useState('');
 
   useEffect(() => {
+    if (sessionInitStarted.current) return;
+    sessionInitStarted.current = true;
 
     const initSession = async () => {
       try {
