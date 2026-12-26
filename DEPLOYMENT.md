@@ -28,7 +28,8 @@ After five minutes without pointer, keyboard, touch, or wheel activity, the
 frontend calls `/api/auth/logout`, clears the in-memory session, and returns to
 the login page. Activity is synchronized between open tabs where
 `BroadcastChannel` is supported. This signs the user out; it does not clear the
-browser's general HTTP cache.
+browser's general HTTP cache. A full browser refresh also signs out and returns
+to the login page; normal in-app navigation is unaffected.
 
 ## 1. Supabase
 

@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 
 const AuthContext = createContext({});
 const INACTIVITY_TIMEOUT_MS = 5 * 60 * 1000;
@@ -31,15 +32,33 @@ const authFetch = async (path, { method = 'POST', body } = {}) => {
 };
 
 export const AuthProvider = ({ children }) => {
+  const navigate = useNavigate();
   const [user, setUser] = useState(null);
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [idleLogoutNotice, setIdleLogoutNotice] = useState('');
+  const [sessionNotice, setSessionNotice] = useState('');
 
   useEffect(() => {
 
     const initSession = async () => {
       try {
+        const navigationType = window.performance
+          ?.getEntriesByType?.('navigation')?.[0]?.type;
+        if (navigationType === 'reload') {
+          try {
+            await authFetch('/logout');
+            setSessionNotice('You were returned to the login page after refreshing.');
+          } catch (error) {
+            console.error('Could not clear the session after page refresh:', error);
+            setSessionNotice(
+              'You were returned to the login page after refreshing, but the server could not confirm sign-out.'
+            );
+          }
+          setUser(null);
+          navigate('/', { replace: true });
+          return;
+        }
+
         const data = await authFetch('/me', { method: 'GET' });
         setUser(data.user);
       } catch {
@@ -50,7 +69,7 @@ export const AuthProvider = ({ children }) => {
     };
 
     initSession();
-  }, []);
+  }, [navigate]);
 
   const signUp = async (email, password, fullName, consent) => {
     setLoading(true);
@@ -68,7 +87,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   const signIn = async (email, password) => {
-    setIdleLogoutNotice('');
+    setSessionNotice('');
     setLoading(true);
     try {
       const data = await authFetch('/login', { body: { email, password } });
@@ -84,13 +103,13 @@ export const AuthProvider = ({ children }) => {
 
   const signOut = useCallback(async ({ reason } = {}) => {
     setLoading(true);
-    if (reason !== 'idle') setIdleLogoutNotice('');
+    if (reason !== 'idle') setSessionNotice('');
     try {
       await authFetch('/logout');
       setUser(null);
       setSession(null);
       if (reason === 'idle') {
-        setIdleLogoutNotice('You were signed out after 5 minutes of inactivity.');
+        setSessionNotice('You were signed out after 5 minutes of inactivity.');
       }
       return { data: { ok: true }, error: null };
     } catch (error) {
@@ -98,7 +117,7 @@ export const AuthProvider = ({ children }) => {
       if (reason === 'idle') {
         setUser(null);
         setSession(null);
-        setIdleLogoutNotice(
+        setSessionNotice(
           'Your session timed out after inactivity, but the server could not confirm sign-out. Please refresh if you still appear signed in.'
         );
       }
@@ -206,7 +225,7 @@ export const AuthProvider = ({ children }) => {
     user,
     session,
     loading,
-    idleLogoutNotice,
+    sessionNotice,
     signUp,
     signIn,
     signOut,
